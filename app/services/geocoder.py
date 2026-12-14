@@ -37,7 +37,7 @@ SA_LOCATIONS: dict[str, tuple[float, float]] = {
 
 
 def geocode_address(city: str | None = None, state: str | None = None, line1: str | None = None) -> tuple[float, float]:
-    """Return (lat, lng) for a South African address, defaulting to Rosebank atelier."""
+    """Return (lat, lng) for a South African address, defaulting to the Mthwalume atelier."""
     for candidate in (line1, city, state):
         if not candidate:
             continue
@@ -47,5 +47,5 @@ def geocode_address(city: str | None = None, state: str | None = None, line1: st
         for key, coords in SA_LOCATIONS.items():
             if key in low:
                 return coords
-    # Default: Rosebank, Johannesburg (Mpinge's flagship)
-    return (-26.1456, 28.0419)
+    # Default: Mthwalume, KwaZulu-Natal (Mpinge's atelier)
+    return (-30.4167, 30.6667)

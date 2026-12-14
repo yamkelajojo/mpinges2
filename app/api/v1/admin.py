@@ -710,7 +710,7 @@ DEFAULT_SETTINGS = {
     "tagline": "Quiet luxury, tailored in South Africa.",
     "support_email": "concierge@mpinge.test",
     "support_phone": "+27 11 447 0192",
-    "atelier_address": "14 Tyrwhitt Avenue, Rosebank, Johannesburg, 2196",
+    "atelier_address": "Main Road, Mthwalume, KwaZulu-Natal, 4185",
     "currency": "ZAR",
     "free_shipping_threshold": "1500",
     "flat_shipping_fee": "95",

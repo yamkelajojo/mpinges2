@@ -25,7 +25,7 @@ class MockAdapter(DeliveryAdapter):
                     "status": "processing",
                     "at": now.isoformat(),
                     "note": note,
-                    "location": "Mpinge's Atelier, Rosebank, Johannesburg",
+                    "location": "Mpinge's Atelier, Mthwalume, KwaZulu-Natal",
                 }
             ],
             label_url=f"/api/v1/orders/{order.id}/label",

@@ -155,5 +155,5 @@ async def get_shipping_label(
         "reference": order.delivery.reference if order.delivery else order.pep_reference,
         "adapter": order.delivery.adapter if order.delivery else order.delivery_adapter,
         "recipient": order.shipping_snapshot,
-        "sender": "Mpinge's Fashion Boutique, 14 Tyrwhitt Ave, Rosebank, Johannesburg, 2196",
+        "sender": "Mpinge's Fashion Boutique, Main Road, Mthwalume, KwaZulu-Natal, 4185",
     }
