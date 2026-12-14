@@ -59,6 +59,9 @@ kotlin {
             implementation(libs.koin.android)
             implementation(libs.androidx.datastore.preferences)
         }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
         androidInstrumentedTest.dependencies {
             implementation(libs.androidx.test.junit)
             implementation(libs.androidx.test.runner)
