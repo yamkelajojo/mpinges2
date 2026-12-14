@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.ui.account.AccountScreen
 import com.mpinge.boutique.ui.bag.BagScreen
@@ -19,7 +20,7 @@ import com.mpinge.boutique.ui.home.HomeScreen
 import com.mpinge.boutique.ui.shop.ShopScreen
 
 @Composable
-fun MpingeNavHost(navController: NavHostController = rememberNavController()) {
+fun MpingeNavHost(api: MpingeApi, navController: NavHostController = rememberNavController()) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentDestination = backStack?.destination
     val routes = listOf(HomeRoute, ShopRoute, BagRoute, AccountRoute)
@@ -47,7 +48,7 @@ fun MpingeNavHost(navController: NavHostController = rememberNavController()) {
             startDestination = HomeRoute,
             modifier = Modifier.padding(padding),
         ) {
-            composable<HomeRoute> { HomeScreen() }
+            composable<HomeRoute> { HomeScreen(api = api) }
             composable<ShopRoute> { ShopScreen() }
             composable<BagRoute> { BagScreen() }
             composable<AccountRoute> { AccountScreen() }
