@@ -13,15 +13,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.mpinge.boutique.data.api.MpingeApi
+import com.mpinge.boutique.data.local.WishlistStore
+import com.mpinge.boutique.data.session.AuthSession
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.ui.account.AccountScreen
+import com.mpinge.boutique.ui.auth.AuthScreen
 import com.mpinge.boutique.ui.bag.BagScreen
+import com.mpinge.boutique.ui.checkout.CheckoutScreen
 import com.mpinge.boutique.ui.home.HomeScreen
+import com.mpinge.boutique.ui.lookbook.LookbookScreen
+import com.mpinge.boutique.ui.notifications.NotificationsScreen
+import com.mpinge.boutique.ui.orders.OrderDetailScreen
+import com.mpinge.boutique.ui.orders.OrdersScreen
 import com.mpinge.boutique.ui.productdetail.ProductDetailScreen
 import com.mpinge.boutique.ui.shop.ShopScreen
+import com.mpinge.boutique.ui.wishlist.WishlistScreen
 
 @Composable
-fun MpingeNavHost(api: MpingeApi, navController: NavHostController = rememberNavController()) {
+fun MpingeNavHost(
+    api: MpingeApi,
+    wishlist: WishlistStore,
+    session: AuthSession,
+    navController: NavHostController = rememberNavController(),
+) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentDestination = backStack?.destination
     val routes = listOf(HomeRoute, ShopRoute, BagRoute, AccountRoute)
@@ -50,16 +64,96 @@ fun MpingeNavHost(api: MpingeApi, navController: NavHostController = rememberNav
             startDestination = HomeRoute,
             modifier = Modifier.padding(padding),
         ) {
-            composable<HomeRoute> { HomeScreen(api = api) }
-            composable<ShopRoute> { ShopScreen(api = api) { slug ->
-                navController.navigate("product/$slug")
-            } }
+            composable<HomeRoute> {
+                HomeScreen(
+                    api = api,
+                    onProductClick = { slug -> navController.navigate("product/$slug") },
+                    onShopClick = { navController.navigate(ShopRoute) },
+                    onLookbookClick = { navController.navigate(LookbookRoute) },
+                )
+            }
+            composable<ShopRoute> {
+                ShopScreen(api = api) { slug -> navController.navigate("product/$slug") }
+            }
             composable("product/{slug}") { backStackEntry ->
                 val slug = backStackEntry.arguments?.getString("slug") ?: ""
-                ProductDetailScreen(api = api, slug = slug)
+                ProductDetailScreen(
+                    api = api,
+                    slug = slug,
+                    wishlist = wishlist,
+                    onBack = { navController.popBackStack() },
+                    onAddToBag = { navController.navigate(BagRoute) },
+                )
             }
-            composable<BagRoute> { BagScreen() }
-            composable<AccountRoute> { AccountScreen() }
+            composable<BagRoute> {
+                BagScreen(
+                    api = api,
+                    onCheckout = { navController.navigate(CheckoutRoute) },
+                    onProductClick = { slug -> navController.navigate("product/$slug") },
+                )
+            }
+            composable<AccountRoute> {
+                AccountScreen(
+                    session = session,
+                    onWishlistClick = { navController.navigate(WishlistRoute) },
+                    onOrdersClick = { navController.navigate(OrdersRoute) },
+                    onNotificationsClick = { navController.navigate(NotificationsRoute) },
+                    onSignIn = { navController.navigate(AuthRoute) },
+                )
+            }
+            composable<OrdersRoute> {
+                OrdersScreen(
+                    api = api,
+                    onOrderClick = { orderId -> navController.navigate("order/$orderId") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable("order/{orderId}") { backStackEntry ->
+                val orderId = backStackEntry.arguments?.getString("orderId")?.toIntOrNull() ?: 0
+                OrderDetailScreen(
+                    api = api,
+                    orderId = orderId,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<NotificationsRoute> {
+                NotificationsScreen(
+                    api = api,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<WishlistRoute> {
+                WishlistScreen(
+                    api = api,
+                    wishlist = wishlist,
+                    onProductClick = { slug -> navController.navigate("product/$slug") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<LookbookRoute> {
+                LookbookScreen(
+                    onProductClick = { slug -> navController.navigate("product/$slug") },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable<AuthRoute> {
+                AuthScreen(
+                    session = session,
+                    onAuthenticated = { navController.popBackStack() },
+                )
+            }
+            composable<CheckoutRoute> {
+                CheckoutScreen(
+                    api = api,
+                    session = session,
+                    onBack = { navController.popBackStack() },
+                    onOrderPlaced = {
+                        navController.navigate(BagRoute) {
+                            popUpTo(BagRoute) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
     }
 }

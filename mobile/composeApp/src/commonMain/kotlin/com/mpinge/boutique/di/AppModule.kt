@@ -5,7 +5,7 @@ import com.mpinge.boutique.data.api.createMpingeHttpClient
 import com.mpinge.boutique.data.local.KeyValueStore
 import com.mpinge.boutique.data.local.SecureTokenStore
 import com.mpinge.boutique.data.local.WishlistStore
-import com.mpinge.boutique.ui.home.HomeViewModel
+import com.mpinge.boutique.data.session.AuthSession
 import io.ktor.client.engine.HttpClientEngine
 import org.koin.dsl.module
 
@@ -24,7 +24,7 @@ fun appModule(
     }
     single { MpingeApi(get()) }
     single { WishlistStore(keyValueStore) }
-    single { HomeViewModel(get()) }
+    single { AuthSession(api = get(), tokenStore = secureTokenStore) }
 }
 
 const val CART_SESSION_KEY = "cart_session"

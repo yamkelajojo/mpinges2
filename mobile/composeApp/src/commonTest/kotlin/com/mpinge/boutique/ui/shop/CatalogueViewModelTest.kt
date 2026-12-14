@@ -2,13 +2,13 @@ package com.mpinge.boutique.ui.shop
 
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.createMpingeHttpClient
-import com.mpinge.boutique.data.api.dto.Product
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,17 +29,17 @@ class CatalogueViewModelTest {
     @Test fun load_sets_loading_then_success() = runTest {
         val engine = MockEngine {
             respond(
-                content = """[{\n                    "id": 1,\n                    "title": "Silk Evening Dress",\n                    "slug": "silk-evening-dress",\n                    "category": "women",\n                    "base_price": 2450.00,\n                    "status": "active",\n                    "variants": []\n                }]""",
+                content = """[{"id": 1, "title": "Silk Evening Dress", "slug": "silk-evening-dress", "category": "women", "base_price": 2450.00, "status": "active", "variants": []}]""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
         }
-        val vm = CatalogueViewModel(api(engine))
+        val vm = CatalogueViewModel(api(engine), dispatcher = StandardTestDispatcher(testScheduler))
 
-        advanceUntilIdle()
+        val state = vm.state.first { it !is CatalogueState.Loading }
 
-        assertEquals(true, vm.state.value is CatalogueState.Success)
-        val products = (vm.state.value as CatalogueState.Success).products
+        assertEquals(true, state is CatalogueState.Success)
+        val products = (state as CatalogueState.Success).products
         assertEquals(1, products.size)
         assertEquals("Silk Evening Dress", products.first().title)
     }
@@ -52,12 +52,11 @@ class CatalogueViewModelTest {
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
         }
-        val vm = CatalogueViewModel(api(engine))
+        val vm = CatalogueViewModel(api(engine), dispatcher = StandardTestDispatcher(testScheduler))
 
-        advanceUntilIdle()
+        val state = vm.state.first { it !is CatalogueState.Loading }
 
-        assertEquals(true, vm.state.value is CatalogueState.Failure)
-        val failure = vm.state.value as CatalogueState.Failure
-        assertTrue(failure.message.isNotEmpty())
+        assertEquals(true, state is CatalogueState.Failure)
+        assertTrue((state as CatalogueState.Failure).message.isNotEmpty())
     }
 }

@@ -1,10 +1,8 @@
 package com.mpinge.boutique.ui.shop
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,10 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.dto.Product
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
+import com.mpinge.boutique.design.components.ProductImage
+import com.mpinge.boutique.design.formatZAR
 
 @Composable
 fun ProductCard(
@@ -30,8 +31,7 @@ fun ProductCard(
     Column(
         modifier = modifier
             .width(160.dp)
-            .height(260.dp)
-            .background(MpingeColors.Surface)
+            .height(280.dp)
             .border(
                 MpingeDimens.Hairline,
                 MpingeColors.Border,
@@ -39,36 +39,35 @@ fun ProductCard(
             )
             .clickable(onClick = onClick),
     ) {
-        // Image placeholder — art arrives in M2 (Coil KMP not resolving in commonMain)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .background(MpingeColors.Stone, RoundedCornerShape(MpingeDimens.CardRadius)),
+        ProductImage(
+            url = product.images?.firstOrNull(),
+            contentDescription = product.title,
+            modifier = Modifier.fillMaxWidth().height(170.dp),
         )
 
         Column(
             modifier = Modifier
                 .padding(12.dp)
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = product.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MpingeColors.Ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = product.category,
+                text = product.category.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MpingeColors.InkMuted,
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "£${product.base_price}",
+                text = formatZAR(product.base_price),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MpingeColors.Rose,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
             )
         }
     }

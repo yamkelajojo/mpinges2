@@ -4,23 +4,33 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.request.crossfade
 import com.mpinge.boutique.data.api.MpingeApi
+import com.mpinge.boutique.data.local.WishlistStore
+import com.mpinge.boutique.data.session.AuthSession
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 class MainActivity : ComponentActivity(), KoinComponent {
 
     private val api: MpingeApi by inject<MpingeApi>()
+    private val wishlist: WishlistStore by inject<WishlistStore>()
+    private val session: AuthSession by inject<AuthSession>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            App(api = api)
+            setSingletonImageLoaderFactory { context ->
+                ImageLoader.Builder(context)
+                    .components { add(KtorNetworkFetcherFactory()) }
+                    .crossfade(true)
+                    .build()
+            }
+            App(api = api, wishlist = wishlist, session = session)
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
     }
 }

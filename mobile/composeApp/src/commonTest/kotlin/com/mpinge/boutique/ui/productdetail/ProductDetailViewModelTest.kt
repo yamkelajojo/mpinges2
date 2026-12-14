@@ -2,13 +2,13 @@ package com.mpinge.boutique.ui.productdetail
 
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.createMpingeHttpClient
-import com.mpinge.boutique.data.api.dto.Product
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,12 +34,12 @@ class ProductDetailViewModelTest {
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
         }
-        val vm = ProductDetailViewModel(api(engine), "wool-coat")
+        val vm = ProductDetailViewModel(api(engine), "wool-coat", dispatcher = StandardTestDispatcher(testScheduler))
 
-        advanceUntilIdle()
+        val state = vm.state.first { it !is ProductDetailState.Loading }
 
-        assertEquals(true, vm.state.value is ProductDetailState.Success)
-        val product = (vm.state.value as ProductDetailState.Success).product
+        assertEquals(true, state is ProductDetailState.Success)
+        val product = (state as ProductDetailState.Success).product
         assertEquals("wool-coat", product.slug)
         assertEquals("Wool Coat", product.title)
     }
@@ -52,12 +52,11 @@ class ProductDetailViewModelTest {
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
         }
-        val vm = ProductDetailViewModel(api(engine), "nope")
+        val vm = ProductDetailViewModel(api(engine), "nope", dispatcher = StandardTestDispatcher(testScheduler))
 
-        advanceUntilIdle()
+        val state = vm.state.first { it !is ProductDetailState.Loading }
 
-        assertEquals(true, vm.state.value is ProductDetailState.Failure)
-        val failure = vm.state.value as ProductDetailState.Failure
-        assertTrue(failure.message.isNotEmpty())
+        assertEquals(true, state is ProductDetailState.Failure)
+        assertTrue((state as ProductDetailState.Failure).message.isNotEmpty())
     }
 }

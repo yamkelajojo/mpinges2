@@ -3,6 +3,7 @@ package com.mpinge.boutique.ui.shop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -62,7 +63,7 @@ fun ShopScreen(
             } else {
                 LazyVerticalGrid(
                     modifier = Modifier.fillMaxSize().padding(horizontal = MpingeDimens.Gutter),
-                    columns = GridCells.Fixed(200),
+                    columns = GridCells.Adaptive(minSize = 150.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
@@ -70,6 +71,7 @@ fun ShopScreen(
                         ProductCard(
                             product = product,
                             onClick = { onProductClick(product.slug) },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
