@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.ChatMessage
 import com.mpinge.boutique.data.api.dto.Order
+import com.mpinge.boutique.data.session.ChatSocket
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
 import com.mpinge.boutique.design.components.PlaceholderScreen
@@ -73,8 +74,9 @@ fun OrderDetailScreen(
     api: MpingeApi,
     orderId: Int,
     onBack: () -> Unit,
+    chatSocket: ChatSocket? = null,
 ) {
-    val viewModel: OrderDetailViewModel = remember(orderId) { OrderDetailViewModel(api, orderId) }
+    val viewModel: OrderDetailViewModel = remember(orderId) { OrderDetailViewModel(api, orderId, chatSocket) }
     val state = viewModel.state.collectAsState().value
 
     LaunchedEffect(orderId) {

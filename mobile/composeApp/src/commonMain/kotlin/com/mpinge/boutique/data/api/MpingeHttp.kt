@@ -5,6 +5,7 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.plugin
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -22,6 +23,7 @@ fun createMpingeHttpClient(
 ): HttpClient {
     val client = HttpClient(engine) {
         expectSuccess = false
+        install(WebSockets)
         install(ContentNegotiation) {
             json(
                 Json {

@@ -1,16 +1,21 @@
 package com.mpinge.boutique.ui.checkout
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,9 +27,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
+import com.mpinge.boutique.data.api.dto.CheckoutResult
+import com.mpinge.boutique.data.api.dto.PepStore
 import com.mpinge.boutique.data.session.AuthSession
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
@@ -59,6 +68,7 @@ fun CheckoutScreen(
 ) {
     val viewModel: CheckoutViewModel = remember { CheckoutViewModel(api) }
     val state = viewModel.state.collectAsState().value
+    val orderStatus = viewModel.orderStatus.collectAsState().value
 
     var recipient by remember { mutableStateOf(session.user.value?.name ?: "") }
     var phone by remember { mutableStateOf(session.user.value?.phone ?: "") }
@@ -68,6 +78,8 @@ fun CheckoutScreen(
     var postal by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf(PaymentOptions.first().id) }
+    var pepStore by remember { mutableStateOf<PepStore?>(null) }
+    var storePickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MpingeColors.Canvas,
@@ -86,6 +98,8 @@ fun CheckoutScreen(
         when (val current = state) {
             is CheckoutState.Placed -> Confirmation(
                 result = current.result,
+                orderStatus = orderStatus,
+                onCheckStatus = { viewModel.refreshOrderStatus(current.result.order_id) },
                 onDone = onOrderPlaced,
             )
             else -> Column(
@@ -96,13 +110,21 @@ fun CheckoutScreen(
                     .padding(horizontal = MpingeDimens.Gutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Delivery details", style = MaterialTheme.typography.titleLarge, color = MpingeColors.Ink)
-                OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(line1, { line1 = it }, label = { Text("Street address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(city, { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(province, { province = it }, label = { Text("Province") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(postal, { postal = it }, label = { Text("Postal code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Delivery", style = MaterialTheme.typography.titleLarge, color = MpingeColors.Ink)
+
+                if (pepStore != null) {
+                    StoreSummary(store = pepStore!!, onChange = { storePickerOpen = true }, onClear = { pepStore = null })
+                } else {
+                    TextButton(onClick = { storePickerOpen = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("Collect at a PEP PAXI point instead", color = MpingeColors.Rose)
+                    }
+                    OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(line1, { line1 = it }, label = { Text("Street address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(city, { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(province, { province = it }, label = { Text("Province") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(postal, { postal = it }, label = { Text("Postal code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
 
                 HorizontalDivider(color = MpingeColors.Border, modifier = Modifier.padding(vertical = 6.dp))
                 Text("Payment", style = MaterialTheme.typography.titleLarge, color = MpingeColors.Ink)
@@ -128,11 +150,12 @@ fun CheckoutScreen(
                     Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MpingeColors.RoseHover)
                 }
 
+                val addressReady = line1.isNotBlank() && city.isNotBlank() && postal.isNotBlank()
                 Button(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    enabled = state !is CheckoutState.Placing && line1.isNotBlank() && city.isNotBlank() && postal.isNotBlank(),
+                    enabled = state !is CheckoutState.Placing && (pepStore != null || addressReady),
                     onClick = {
-                        viewModel.placeOrder(recipient, phone, line1, city, province, postal, payment, notes)
+                        viewModel.placeOrder(recipient, phone, line1, city, province, postal, payment, notes, pepStore)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
                 ) {
@@ -144,10 +167,109 @@ fun CheckoutScreen(
             }
         }
     }
+
+    if (storePickerOpen) {
+        StorePickerDialog(
+            api = api,
+            onDismiss = { storePickerOpen = false },
+            onSelect = {
+                pepStore = it
+                storePickerOpen = false
+            },
+        )
+    }
 }
 
 @Composable
-private fun Confirmation(result: com.mpinge.boutique.data.api.dto.CheckoutResult, onDone: () -> Unit) {
+private fun StoreSummary(store: PepStore, onChange: () -> Unit, onClear: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(store.name, style = MaterialTheme.typography.titleMedium, color = MpingeColors.Ink)
+        Text(store.oneLineAddress, style = MaterialTheme.typography.bodyMedium, color = MpingeColors.InkSoft)
+        store.hours?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MpingeColors.InkMuted) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = onChange) { Text("Change", color = MpingeColors.Rose) }
+            TextButton(onClick = onClear) { Text("Use my address", color = MpingeColors.InkMuted) }
+        }
+    }
+}
+
+@Composable
+private fun StorePickerDialog(
+    api: MpingeApi,
+    onDismiss: () -> Unit,
+    onSelect: (PepStore) -> Unit,
+) {
+    var stores by remember { mutableStateOf<List<PepStore>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var query by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        stores = runCatching { api.pepStores() }.getOrDefault(emptyList())
+        loading = false
+    }
+
+    val filtered = remember(stores, query) {
+        if (query.isBlank()) stores
+        else stores.filter {
+            it.name.contains(query, ignoreCase = true) || it.city.contains(query, ignoreCase = true) ||
+                it.province.contains(query, ignoreCase = true)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a PEP PAXI point", style = MaterialTheme.typography.headlineMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search by city or store") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when {
+                    loading -> Text("Finding points…", style = MaterialTheme.typography.bodyMedium, color = MpingeColors.InkMuted)
+                    filtered.isEmpty() -> Text("No PEP PAXI points match.", style = MaterialTheme.typography.bodyMedium, color = MpingeColors.InkMuted)
+                    else -> LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(filtered, key = { it.id }) { store ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelect(store) }
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(store.name, style = MaterialTheme.typography.titleMedium, color = MpingeColors.Ink)
+                                Text(
+                                    "${store.city}, ${store.province}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MpingeColors.InkMuted,
+                                )
+                            }
+                            HorizontalDivider(color = MpingeColors.Border)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun Confirmation(
+    result: CheckoutResult,
+    orderStatus: String?,
+    onCheckStatus: () -> Unit,
+    onDone: () -> Unit,
+) {
+    LaunchedEffect(result.order_id) { onCheckStatus() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -165,12 +287,20 @@ private fun Confirmation(result: com.mpinge.boutique.data.api.dto.CheckoutResult
             style = MaterialTheme.typography.bodyLarge,
             color = MpingeColors.InkSoft,
         )
+        orderStatus?.let {
+            Text(
+                "Payment status · ${it.replace('_', ' ').uppercase()}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (it == "paid") MpingeColors.Rose else MpingeColors.InkMuted,
+            )
+        }
         result.checkout_url?.let { url ->
             Button(
                 onClick = { openUrl(url) },
                 colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
             ) { Text("Continue to payment") }
         }
+        TextButton(onClick = onCheckStatus) { Text("Check payment status", color = MpingeColors.Rose) }
         Button(onClick = onDone) { Text("Back to the boutique") }
     }
 }

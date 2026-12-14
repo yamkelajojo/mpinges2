@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -20,6 +22,7 @@ import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
 import com.mpinge.boutique.design.components.PlaceholderScreen
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShopScreen(
     api: MpingeApi,
@@ -27,52 +30,59 @@ fun ShopScreen(
 ) {
     val viewModel: CatalogueViewModel = remember { CatalogueViewModel(api) }
     val state = viewModel.state.collectAsState().value
+    val refreshing = viewModel.refreshing.collectAsState().value
 
-    when (state) {
-        is CatalogueState.Loading -> {
-            PlaceholderScreen(
-                title = "Catalogue",
-                subtitle = "Loading the atelier…",
-            )
-        }
-        is CatalogueState.Failure -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 96.dp),
-            ) {
-                Text(
-                    text = "We couldn't load the collection.",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MpingeColors.Ink,
-                )
-                Text(
-                    text = state.message,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MpingeColors.InkMuted,
-                )
-            }
-        }
-        is CatalogueState.Success -> {
-            if (state.products.isEmpty()) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { viewModel.refresh() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        when (state) {
+            is CatalogueState.Loading -> {
                 PlaceholderScreen(
                     title = "Catalogue",
-                    subtitle = "No pieces match your selection.",
+                    subtitle = "Loading the atelier…",
                 )
-            } else {
-                LazyVerticalGrid(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = MpingeDimens.Gutter),
-                    columns = GridCells.Adaptive(minSize = 150.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+            }
+            is CatalogueState.Failure -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 96.dp),
                 ) {
-                    items(state.products, key = { it.slug }) { product ->
-                        ProductCard(
-                            product = product,
-                            onClick = { onProductClick(product.slug) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    Text(
+                        text = "We couldn't load the collection.",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MpingeColors.Ink,
+                    )
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MpingeColors.InkMuted,
+                    )
+                }
+            }
+            is CatalogueState.Success -> {
+                if (state.products.isEmpty()) {
+                    PlaceholderScreen(
+                        title = "Catalogue",
+                        subtitle = "No pieces match your selection.",
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = MpingeDimens.Gutter),
+                        columns = GridCells.Adaptive(minSize = 150.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(state.products, key = { it.slug }) { product ->
+                            ProductCard(
+                                product = product,
+                                onClick = { onProductClick(product.slug) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

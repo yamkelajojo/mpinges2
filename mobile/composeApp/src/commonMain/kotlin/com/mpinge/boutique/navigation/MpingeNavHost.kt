@@ -1,5 +1,9 @@
 package com.mpinge.boutique.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -15,7 +19,9 @@ import androidx.navigation.compose.rememberNavController
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.local.WishlistStore
 import com.mpinge.boutique.data.session.AuthSession
+import com.mpinge.boutique.data.session.ChatSocket
 import com.mpinge.boutique.design.MpingeColors
+import com.mpinge.boutique.design.MpingeMotion
 import com.mpinge.boutique.ui.account.AccountScreen
 import com.mpinge.boutique.ui.auth.AuthScreen
 import com.mpinge.boutique.ui.bag.BagScreen
@@ -34,6 +40,7 @@ fun MpingeNavHost(
     api: MpingeApi,
     wishlist: WishlistStore,
     session: AuthSession,
+    chatSocket: ChatSocket? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStack by navController.currentBackStackEntryAsState()
@@ -63,6 +70,10 @@ fun MpingeNavHost(
             navController = navController,
             startDestination = HomeRoute,
             modifier = Modifier.padding(padding),
+            enterTransition = { fadeIn(tween(MpingeMotion.DurBase, easing = MpingeMotion.Ease)) },
+            exitTransition = { fadeOut(tween(MpingeMotion.DurFast)) },
+            popEnterTransition = { fadeIn(tween(MpingeMotion.DurBase, easing = MpingeMotion.Ease)) },
+            popExitTransition = { fadeOut(tween(MpingeMotion.DurFast)) },
         ) {
             composable<HomeRoute> {
                 HomeScreen(
@@ -75,7 +86,15 @@ fun MpingeNavHost(
             composable<ShopRoute> {
                 ShopScreen(api = api) { slug -> navController.navigate("product/$slug") }
             }
-            composable("product/{slug}") { backStackEntry ->
+            composable(
+                "product/{slug}",
+                enterTransition = {
+                    slideInVertically(tween(MpingeMotion.DurBase, easing = MpingeMotion.Ease)) { it / 6 } +
+                        fadeIn(tween(MpingeMotion.DurBase, easing = MpingeMotion.Ease))
+                },
+                exitTransition = { fadeOut(tween(MpingeMotion.DurFast)) },
+                popExitTransition = { fadeOut(tween(MpingeMotion.DurFast)) },
+            ) { backStackEntry ->
                 val slug = backStackEntry.arguments?.getString("slug") ?: ""
                 ProductDetailScreen(
                     api = api,
@@ -88,7 +107,10 @@ fun MpingeNavHost(
             composable<BagRoute> {
                 BagScreen(
                     api = api,
-                    onCheckout = { navController.navigate(CheckoutRoute) },
+                    onCheckout = {
+                        if (session.isSignedIn) navController.navigate(CheckoutRoute)
+                        else navController.navigate(AuthRoute)
+                    },
                     onProductClick = { slug -> navController.navigate("product/$slug") },
                 )
             }
@@ -114,6 +136,7 @@ fun MpingeNavHost(
                     api = api,
                     orderId = orderId,
                     onBack = { navController.popBackStack() },
+                    chatSocket = chatSocket,
                 )
             }
             composable<NotificationsRoute> {

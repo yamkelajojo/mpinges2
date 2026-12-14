@@ -1,12 +1,17 @@
 package com.mpinge.boutique.ui.productdetail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,6 +34,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Product
@@ -99,6 +106,10 @@ private fun ProductDetailContent(
     val slugs = wishlist?.slugs?.collectAsState()?.value ?: emptySet()
     val saved = product.slug in slugs
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val onTap = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
 
     Scaffold(
         containerColor = MpingeColors.Canvas,
@@ -116,7 +127,10 @@ private fun ProductDetailContent(
                 },
                 actions = {
                     if (wishlist != null) {
-                        IconButton(onClick = { scope.launch { wishlist.toggle(product.slug) } }) {
+                        IconButton(onClick = {
+                            onTap()
+                            scope.launch { wishlist.toggle(product.slug) }
+                        }) {
                             Icon(
                                 if (saved) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                                 contentDescription = if (saved) "Remove from wishlist" else "Save to wishlist",
@@ -137,11 +151,43 @@ private fun ProductDetailContent(
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            ProductImage(
-                url = product.images?.firstOrNull(),
-                contentDescription = product.title,
-                modifier = Modifier.fillMaxWidth().height(360.dp),
-            )
+            val images = product.images.orEmpty()
+            if (images.size > 1) {
+                val pagerState = rememberPagerState { images.size }
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                ) { page ->
+                    ProductImage(
+                        url = images[page],
+                        contentDescription = product.title,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(images.size) { index ->
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(if (index == pagerState.currentPage) 7.dp else 5.dp)
+                                .background(
+                                    if (index == pagerState.currentPage) MpingeColors.Rose else MpingeColors.BorderStrong,
+                                    androidx.compose.foundation.shape.CircleShape,
+                                ),
+                        )
+                    }
+                }
+            } else {
+                ProductImage(
+                    url = images.firstOrNull(),
+                    contentDescription = product.title,
+                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                )
+            }
 
             Text(
                 text = product.title,
@@ -198,7 +244,10 @@ private fun ProductDetailContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 16.dp),
-                onClick = { onAddToBag(product) },
+                onClick = {
+                    onTap()
+                    onAddToBag(product)
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
             ) {
                 Text("Add to bag", style = MaterialTheme.typography.labelLarge)

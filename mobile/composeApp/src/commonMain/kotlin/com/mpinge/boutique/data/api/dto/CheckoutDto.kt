@@ -18,10 +18,15 @@ data class Address(
 
 @Serializable
 data class CheckoutRequest(
-    val address: Address,
+    val address: Address? = null,
     val payment_method: String,
     val phone: String? = null,
     val notes: String? = null,
+    val pep_store_id: String? = null,
+    val pep_store_name: String? = null,
+    val pep_store_address: String? = null,
+    val pep_store_lat: Float? = null,
+    val pep_store_lng: Float? = null,
 )
 
 @Serializable

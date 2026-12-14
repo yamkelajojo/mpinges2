@@ -27,6 +27,9 @@ class CatalogueViewModel(
     private val _state = MutableStateFlow<CatalogueState>(CatalogueState.Loading)
     val state: StateFlow<CatalogueState> = _state.asStateFlow()
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
     init {
         scope.launch(dispatcher) { load() }
     }
@@ -39,6 +42,21 @@ class CatalogueViewModel(
                 _state.value = CatalogueState.Success(products)
             } catch (e: Exception) {
                 _state.value = CatalogueState.Failure(e.message ?: "Failed to load catalogue")
+            }
+        }
+    }
+
+    /** Pull-to-refresh: keeps the current grid visible while refetching. */
+    fun refresh() {
+        if (_refreshing.value) return
+        scope.launch(dispatcher) {
+            _refreshing.value = true
+            try {
+                _state.value = CatalogueState.Success(api.listProducts())
+            } catch (e: Exception) {
+                _state.value = CatalogueState.Failure(e.message ?: "Failed to load catalogue")
+            } finally {
+                _refreshing.value = false
             }
         }
     }

@@ -12,6 +12,8 @@ import com.mpinge.boutique.data.api.dto.DisputeRequest
 import com.mpinge.boutique.data.api.dto.LoginRequest
 import com.mpinge.boutique.data.api.dto.Notification
 import com.mpinge.boutique.data.api.dto.Order
+import com.mpinge.boutique.data.api.dto.PepStore
+import com.mpinge.boutique.data.api.dto.PepStoreList
 import com.mpinge.boutique.data.api.dto.Product
 import com.mpinge.boutique.data.api.dto.ProductFacets
 import com.mpinge.boutique.data.api.dto.RegisterRequest
@@ -151,6 +153,13 @@ class MpingeApi(
     suspend fun markAllNotificationsRead() {
         client.post("$baseUrl/notifications/read-all")
     }
+
+    suspend fun pepStores(lat: Float? = null, lng: Float? = null, limit: Int = 50): List<PepStore> =
+        client.get("$baseUrl/delivery/stores") {
+            lat?.let { parameter("lat", it.toString()) }
+            lng?.let { parameter("lng", it.toString()) }
+            parameter("limit", limit.toString())
+        }.parse<PepStoreList>().stores
 
     private suspend inline fun <reified T> HttpResponse.parse(): T {
         if (status.isSuccess()) return body()

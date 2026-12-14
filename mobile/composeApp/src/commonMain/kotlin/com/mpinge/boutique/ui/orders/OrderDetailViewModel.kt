@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.ChatMessage
 import com.mpinge.boutique.data.api.dto.Order
+import com.mpinge.boutique.data.session.ChatSocket
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ sealed interface OrderDetailState {
 class OrderDetailViewModel(
     private val api: MpingeApi,
     private val orderId: Int,
+    private val chatSocket: ChatSocket? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
@@ -37,6 +39,24 @@ class OrderDetailViewModel(
 
     init {
         load()
+        listenToChatSocket()
+    }
+
+    private fun listenToChatSocket() {
+        val socket = chatSocket ?: return
+        scope.launch(dispatcher) {
+            runCatching {
+                socket.messages(orderId).collect { message ->
+                    _state.update { current ->
+                        if (current is OrderDetailState.Ready && current.chat.none { it.id == message.id }) {
+                            current.copy(chat = current.chat + message)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun load() {
