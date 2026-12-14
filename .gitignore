@@ -29,3 +29,7 @@ mobile/composeApp/build/
 mobile/local.properties
 mobile/.kotlin/
 .kotlin/
+
+# Build logs
+build-out.log
+*.log
