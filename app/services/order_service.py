@@ -123,11 +123,15 @@ class OrderService:
             if not user or address.user_id != user.id:
                 raise HTTPException(status_code=403, detail="Address does not belong to you.")
         elif new_address:
-            lat, lng = geocode_address(
-                city=new_address.get("city"),
-                state=new_address.get("state"),
-                line1=new_address.get("line1"),
-            )
+            pin_lat, pin_lng = new_address.get("lat"), new_address.get("lng")
+            if pin_lat is not None and pin_lng is not None:
+                lat, lng = pin_lat, pin_lng
+            else:
+                lat, lng = geocode_address(
+                    city=new_address.get("city"),
+                    state=new_address.get("state"),
+                    line1=new_address.get("line1"),
+                )
             address = Address(
                 user_id=user.id if user else None,
                 label=new_address.get("label") or "Delivery",

@@ -53,6 +53,9 @@ class AddressIn(BaseModel):
     postal: str = Field(min_length=2, max_length=32)
     country: str = "South Africa"
     is_default: bool = False
+    # Optional pin dropped on the map; when present the server skips geocoding.
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 class AddressOut(BaseModel):

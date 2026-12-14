@@ -30,6 +30,8 @@ async def create_address(
     db: AsyncSession = Depends(get_db),
 ):
     lat, lng = geocode_address(city=payload.city, state=payload.state, line1=payload.line1)
+    if payload.lat is not None and payload.lng is not None:
+        lat, lng = payload.lat, payload.lng
     if payload.is_default:
         await db.execute(update(Address).where(Address.user_id == user.id).values(is_default=False))
     addr = Address(
@@ -65,6 +67,8 @@ async def update_address(
     if not addr:
         raise HTTPException(status_code=404, detail="Address not found.")
     lat, lng = geocode_address(city=payload.city, state=payload.state, line1=payload.line1)
+    if payload.lat is not None and payload.lng is not None:
+        lat, lng = payload.lat, payload.lng
     if payload.is_default:
         await db.execute(update(Address).where(Address.user_id == user.id).values(is_default=False))
     for k, v in payload.model_dump().items():
