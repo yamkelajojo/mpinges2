@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Address(
+    val id: Int? = null,
     val label: String? = null,
     val recipient_name: String? = null,
     val phone: String? = null,
@@ -13,12 +14,18 @@ data class Address(
     val state: String? = null,
     val postal: String,
     val country: String = "South Africa",
+    val lat: Float? = null,
+    val lng: Float? = null,
     val is_default: Boolean = false,
-)
+) {
+    val oneLine: String
+        get() = listOfNotNull(line1, line2, city, state, postal).filter { it.isNotBlank() }.joinToString(", ")
+}
 
 @Serializable
 data class CheckoutRequest(
     val address: Address? = null,
+    val address_id: Int? = null,
     val payment_method: String,
     val phone: String? = null,
     val notes: String? = null,

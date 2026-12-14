@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -19,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.local.WishlistStore
 import com.mpinge.boutique.data.session.AuthSession
+import com.mpinge.boutique.data.session.CartCountStore
 import com.mpinge.boutique.data.session.ChatSocket
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeMotion
@@ -41,6 +43,7 @@ fun MpingeNavHost(
     wishlist: WishlistStore,
     session: AuthSession,
     chatSocket: ChatSocket? = null,
+    cartCount: CartCountStore? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStack by navController.currentBackStackEntryAsState()
@@ -50,12 +53,14 @@ fun MpingeNavHost(
         routes.firstOrNull { dest.hasRoute(it::class) }
             ?: if (dest.route?.startsWith("product/") == true) ShopRoute else HomeRoute
     } ?: HomeRoute
+    val bagCount = cartCount?.count?.collectAsState()?.value ?: 0
 
     Scaffold(
         containerColor = MpingeColors.Canvas,
         bottomBar = {
             MpingeTabBar(
                 selected = selected,
+                bagCount = bagCount,
                 onSelect = { route ->
                     navController.navigate(route) {
                         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -100,6 +105,7 @@ fun MpingeNavHost(
                     api = api,
                     slug = slug,
                     wishlist = wishlist,
+                    cartCount = cartCount,
                     onBack = { navController.popBackStack() },
                     onAddToBag = { navController.navigate(BagRoute) },
                 )
@@ -107,6 +113,7 @@ fun MpingeNavHost(
             composable<BagRoute> {
                 BagScreen(
                     api = api,
+                    cartCount = cartCount,
                     onCheckout = {
                         if (session.isSignedIn) navController.navigate(CheckoutRoute)
                         else navController.navigate(AuthRoute)

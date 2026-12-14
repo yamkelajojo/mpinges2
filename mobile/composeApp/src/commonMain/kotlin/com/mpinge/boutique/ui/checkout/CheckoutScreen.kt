@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,11 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
+import com.mpinge.boutique.data.api.dto.Address
 import com.mpinge.boutique.data.api.dto.CheckoutResult
 import com.mpinge.boutique.data.api.dto.PepStore
 import com.mpinge.boutique.data.session.AuthSession
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
+import com.mpinge.boutique.design.components.MapPinPicker
 import com.mpinge.boutique.design.formatZAR
 import com.mpinge.boutique.util.openUrl
 
@@ -80,6 +83,14 @@ fun CheckoutScreen(
     var payment by remember { mutableStateOf(PaymentOptions.first().id) }
     var pepStore by remember { mutableStateOf<PepStore?>(null) }
     var storePickerOpen by remember { mutableStateOf(false) }
+    var savedAddresses by remember { mutableStateOf<List<Address>>(emptyList()) }
+    var selectedAddressId by remember { mutableStateOf<Int?>(null) }
+    var pinLat by remember { mutableStateOf<Double?>(null) }
+    var pinLng by remember { mutableStateOf<Double?>(null) }
+
+    LaunchedEffect(Unit) {
+        savedAddresses = runCatching { api.listAddresses() }.getOrDefault(emptyList())
+    }
 
     Scaffold(
         containerColor = MpingeColors.Canvas,
@@ -118,12 +129,65 @@ fun CheckoutScreen(
                     TextButton(onClick = { storePickerOpen = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                         Text("Collect at a PEP PAXI point instead", color = MpingeColors.Rose)
                     }
-                    OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(line1, { line1 = it }, label = { Text("Street address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(city, { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(province, { province = it }, label = { Text("Province") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(postal, { postal = it }, label = { Text("Postal code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (savedAddresses.isNotEmpty()) {
+                        Text("SAVED ADDRESSES", style = MaterialTheme.typography.labelSmall, color = MpingeColors.InkMuted)
+                        savedAddresses.forEach { saved ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selectedAddressId == saved.id,
+                                        onClick = { selectedAddressId = saved.id },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selectedAddressId == saved.id,
+                                    onClick = { selectedAddressId = saved.id },
+                                )
+                                Column(modifier = Modifier.padding(start = 8.dp)) {
+                                    Text(
+                                        saved.label ?: "Address",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MpingeColors.Ink,
+                                    )
+                                    Text(saved.oneLine, style = MaterialTheme.typography.bodyMedium, color = MpingeColors.InkMuted)
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = { selectedAddressId = null },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        ) {
+                            Text(
+                                if (selectedAddressId == null) "Using a new address" else "Use a new address instead",
+                                color = MpingeColors.Rose,
+                            )
+                        }
+                    }
+                    if (selectedAddressId == null) {
+                        MapPinPicker(
+                            latitude = -26.1512,
+                            longitude = 28.0413,
+                            onCenterChanged = { lat, lng ->
+                                pinLat = lat
+                                pinLng = lng
+                            },
+                            modifier = Modifier.fillMaxWidth().height(180.dp),
+                        )
+                        Text(
+                            "Drag the map to place your delivery pin.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MpingeColors.InkMuted,
+                        )
+                        OutlinedTextField(recipient, { recipient = it }, label = { Text("Recipient") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(phone, { phone = it }, label = { Text("Phone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(line1, { line1 = it }, label = { Text("Street address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(city, { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(province, { province = it }, label = { Text("Province") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(postal, { postal = it }, label = { Text("Postal code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
                 }
 
                 HorizontalDivider(color = MpingeColors.Border, modifier = Modifier.padding(vertical = 6.dp))
@@ -153,9 +217,16 @@ fun CheckoutScreen(
                 val addressReady = line1.isNotBlank() && city.isNotBlank() && postal.isNotBlank()
                 Button(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    enabled = state !is CheckoutState.Placing && (pepStore != null || addressReady),
+                    enabled = state !is CheckoutState.Placing &&
+                        (pepStore != null || selectedAddressId != null || addressReady),
                     onClick = {
-                        viewModel.placeOrder(recipient, phone, line1, city, province, postal, payment, notes, pepStore)
+                        viewModel.placeOrder(
+                            recipient, phone, line1, city, province, postal, payment, notes,
+                            pepStore = pepStore,
+                            addressId = selectedAddressId,
+                            pinLat = pinLat,
+                            pinLng = pinLng,
+                        )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
                 ) {
@@ -171,6 +242,8 @@ fun CheckoutScreen(
     if (storePickerOpen) {
         StorePickerDialog(
             api = api,
+            originLat = pinLat,
+            originLng = pinLng,
             onDismiss = { storePickerOpen = false },
             onSelect = {
                 pepStore = it
@@ -201,6 +274,8 @@ private fun StoreSummary(store: PepStore, onChange: () -> Unit, onClear: () -> U
 @Composable
 private fun StorePickerDialog(
     api: MpingeApi,
+    originLat: Double?,
+    originLng: Double?,
     onDismiss: () -> Unit,
     onSelect: (PepStore) -> Unit,
 ) {
@@ -208,8 +283,11 @@ private fun StorePickerDialog(
     var loading by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        stores = runCatching { api.pepStores() }.getOrDefault(emptyList())
+    LaunchedEffect(originLat, originLng) {
+        loading = true
+        stores = runCatching {
+            api.pepStores(lat = originLat?.toFloat(), lng = originLng?.toFloat())
+        }.getOrDefault(emptyList())
         loading = false
     }
 
@@ -246,7 +324,10 @@ private fun StorePickerDialog(
                             ) {
                                 Text(store.name, style = MaterialTheme.typography.titleMedium, color = MpingeColors.Ink)
                                 Text(
-                                    "${store.city}, ${store.province}",
+                                    buildString {
+                                        append("${store.city}, ${store.province}")
+                                        store.distance_km?.let { append(" · ${it} km away") }
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MpingeColors.InkMuted,
                                 )

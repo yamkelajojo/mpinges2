@@ -21,6 +21,7 @@ import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
 import com.mpinge.boutique.design.components.PlaceholderScreen
+import com.mpinge.boutique.design.components.ProductCardSkeleton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,10 +40,15 @@ fun ShopScreen(
     ) {
         when (state) {
             is CatalogueState.Loading -> {
-                PlaceholderScreen(
-                    title = "Catalogue",
-                    subtitle = "Loading the atelier…",
-                )
+                LazyVerticalGrid(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = MpingeDimens.Gutter),
+                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    userScrollEnabled = false,
+                ) {
+                    items(6) { ProductCardSkeleton(modifier = Modifier.fillMaxWidth()) }
+                }
             }
             is CatalogueState.Failure -> {
                 Column(

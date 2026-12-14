@@ -51,6 +51,9 @@ class CheckoutViewModel(
         paymentMethod: String,
         notes: String,
         pepStore: PepStore? = null,
+        addressId: Int? = null,
+        pinLat: Double? = null,
+        pinLng: Double? = null,
     ) {
         if (_state.value is CheckoutState.Placing) return
         scope.launch(dispatcher) {
@@ -58,7 +61,7 @@ class CheckoutViewModel(
             _state.value = try {
                 val result = api.checkout(
                     CheckoutRequest(
-                        address = if (pepStore == null) {
+                        address = if (pepStore == null && addressId == null) {
                             Address(
                                 recipient_name = recipient.ifBlank { null },
                                 phone = phone.ifBlank { null },
@@ -66,10 +69,13 @@ class CheckoutViewModel(
                                 city = city,
                                 state = province.ifBlank { null },
                                 postal = postal,
+                                lat = pinLat?.toFloat(),
+                                lng = pinLng?.toFloat(),
                             )
                         } else {
                             null
                         },
+                        address_id = addressId,
                         payment_method = paymentMethod,
                         phone = phone.ifBlank { null },
                         notes = notes.ifBlank { null },

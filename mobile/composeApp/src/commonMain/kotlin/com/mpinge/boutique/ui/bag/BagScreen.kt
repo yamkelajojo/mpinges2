@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.CartItem
+import com.mpinge.boutique.data.session.CartCountStore
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
 import com.mpinge.boutique.design.components.PlaceholderScreen
@@ -42,10 +43,11 @@ import kotlin.math.max
 @Composable
 fun BagScreen(
     api: MpingeApi,
+    cartCount: CartCountStore? = null,
     onCheckout: () -> Unit = {},
     onProductClick: (String) -> Unit = {},
 ) {
-    val viewModel: BagViewModel = remember { BagViewModel(api) }
+    val viewModel: BagViewModel = remember { BagViewModel(api, cartCount) }
     val state = viewModel.state.collectAsState().value
 
     when (state) {

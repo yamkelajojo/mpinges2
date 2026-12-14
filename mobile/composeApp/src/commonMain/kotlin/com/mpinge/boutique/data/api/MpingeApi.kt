@@ -1,6 +1,7 @@
 package com.mpinge.boutique.data.api
 
 import com.mpinge.boutique.data.api.dto.AddCartItemRequest
+import com.mpinge.boutique.data.api.dto.Address
 import com.mpinge.boutique.data.api.dto.AuthToken
 import com.mpinge.boutique.data.api.dto.Cart
 import com.mpinge.boutique.data.api.dto.ChatMessage
@@ -160,6 +161,15 @@ class MpingeApi(
             lng?.let { parameter("lng", it.toString()) }
             parameter("limit", limit.toString())
         }.parse<PepStoreList>().stores
+
+    suspend fun listAddresses(): List<Address> =
+        client.get("$baseUrl/addresses").parse()
+
+    suspend fun createAddress(address: Address): Address =
+        client.post("$baseUrl/addresses") {
+            contentType(ContentType.Application.Json)
+            setBody(address)
+        }.parse()
 
     private suspend inline fun <reified T> HttpResponse.parse(): T {
         if (status.isSuccess()) return body()

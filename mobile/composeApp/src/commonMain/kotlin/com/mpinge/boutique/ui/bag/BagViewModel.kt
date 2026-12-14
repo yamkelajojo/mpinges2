@@ -3,6 +3,7 @@ package com.mpinge.boutique.ui.bag
 import androidx.lifecycle.ViewModel
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Cart
+import com.mpinge.boutique.data.session.CartCountStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ sealed interface BagState {
 
 class BagViewModel(
     private val api: MpingeApi,
+    private val cartCount: CartCountStore? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
@@ -35,7 +37,9 @@ class BagViewModel(
         scope.launch(dispatcher) {
             _state.value = BagState.Loading
             _state.value = try {
-                BagState.Ready(api.getCart())
+                val cart = api.getCart()
+                cartCount?.update(cart)
+                BagState.Ready(cart)
             } catch (e: Exception) {
                 BagState.Failure(e.message ?: "Failed to load your bag")
             }
@@ -51,7 +55,9 @@ class BagViewModel(
     private fun mutate(block: suspend () -> Cart) {
         scope.launch(dispatcher) {
             _state.value = try {
-                BagState.Ready(block())
+                val cart = block()
+                cartCount?.update(cart)
+                BagState.Ready(cart)
             } catch (e: Exception) {
                 BagState.Failure(e.message ?: "Something went wrong")
             }

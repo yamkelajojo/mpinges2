@@ -58,6 +58,7 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.koin.android)
             implementation(libs.androidx.datastore.preferences)
+            implementation(libs.maplibre.android.sdk)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
@@ -66,6 +67,8 @@ kotlin {
             implementation(libs.androidx.test.junit)
             implementation(libs.androidx.test.runner)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.androidx.compose.ui.test.junit4)
+            implementation(libs.ktor.client.mock)
         }
     }
 }
@@ -110,6 +113,7 @@ android {
 
 dependencies {
     debugImplementation(compose.uiTooling)
+    debugImplementation("androidx.compose.ui:ui-test-manifest:1.8.2")
 }
 
 compose.resources {

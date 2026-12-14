@@ -9,11 +9,13 @@ import com.mpinge.boutique.util.AppContextHolder
 import io.ktor.client.engine.okhttp.OkHttp
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import org.maplibre.android.MapLibre
 
 class MpingeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         AppContextHolder.appContext = this
+        MapLibre.getInstance(this)
         val keyValueStore = DataStoreKeyValueStore(this)
         val secureTokenStore = KeystoreSecureTokenStore(keyValueStore)
         startKoin {

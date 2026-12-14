@@ -1,6 +1,8 @@
 package com.mpinge.boutique.ui.productdetail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -30,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Product
 import com.mpinge.boutique.data.local.WishlistStore
+import com.mpinge.boutique.data.session.CartCountStore
 import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.design.MpingeDimens
 import com.mpinge.boutique.design.components.PlaceholderScreen
@@ -54,10 +59,11 @@ fun ProductDetailScreen(
     api: MpingeApi,
     slug: String,
     wishlist: WishlistStore? = null,
+    cartCount: CartCountStore? = null,
     onBack: () -> Unit = {},
     onAddToBag: (Product) -> Unit = {},
 ) {
-    val viewModel: ProductDetailViewModel = remember(slug) { ProductDetailViewModel(api, slug) }
+    val viewModel: ProductDetailViewModel = remember(slug) { ProductDetailViewModel(api, slug, cartCount) }
     val state = viewModel.state.collectAsState().value
 
     when (state) {
@@ -88,6 +94,7 @@ fun ProductDetailScreen(
             ProductDetailContent(
                 product = state.product,
                 wishlist = wishlist,
+                viewModel = viewModel,
                 onBack = onBack,
                 onAddToBag = onAddToBag,
             )
@@ -100,6 +107,7 @@ fun ProductDetailScreen(
 private fun ProductDetailContent(
     product: Product,
     wishlist: WishlistStore?,
+    viewModel: ProductDetailViewModel,
     onBack: () -> Unit,
     onAddToBag: (Product) -> Unit,
 ) {
@@ -107,8 +115,18 @@ private fun ProductDetailContent(
     val saved = product.slug in slugs
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val selectedVariantId = viewModel.selectedVariantId.collectAsState().value
+    val addState = viewModel.addState.collectAsState().value
+    val selectedVariant = product.variants.firstOrNull { it.id == selectedVariantId }
     val onTap = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    LaunchedEffect(addState) {
+        if (addState is AddToBagState.Added) {
+            onAddToBag(product)
+            viewModel.resetAddState()
+        }
     }
 
     Scaffold(
@@ -219,38 +237,68 @@ private fun ProductDetailContent(
 
             if (product.variants.isNotEmpty()) {
                 HorizontalDivider(color = MpingeColors.Border)
-                Text("SIZES", style = MaterialTheme.typography.labelSmall, color = MpingeColors.InkMuted)
+                Text("SELECT A SIZE", style = MaterialTheme.typography.labelSmall, color = MpingeColors.InkMuted)
                 product.variants.forEach { variant ->
+                    val isSelected = variant.id == selectedVariantId
+                    val soldOut = variant.stock <= 0
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                MpingeDimens.Hairline,
+                                if (isSelected) MpingeColors.Rose else MpingeColors.Border,
+                                RoundedCornerShape(MpingeDimens.CardRadius),
+                            )
+                            .background(
+                                if (isSelected) MpingeColors.BlushSoft else MpingeColors.Surface,
+                                RoundedCornerShape(MpingeDimens.CardRadius),
+                            )
+                            .clickable(enabled = !soldOut) {
+                                onTap()
+                                viewModel.selectVariant(variant.id)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${variant.size} · ${variant.color_name}",
+                            text = "${variant.size} · ${variant.color_name} · ${formatZAR(variant.price)}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MpingeColors.InkSoft,
+                            color = if (soldOut) MpingeColors.InkMuted else MpingeColors.Ink,
                         )
                         Text(
-                            text = if (variant.stock > 0) "${variant.stock} left" else "Sold out",
+                            text = if (soldOut) "Sold out" else "${variant.stock} left",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (variant.stock > 0) MpingeColors.InkMuted else MpingeColors.RoseHover,
+                            color = if (soldOut) MpingeColors.RoseHover else MpingeColors.InkMuted,
                         )
                     }
                 }
+            }
+
+            if (addState is AddToBagState.Failed) {
+                Text(addState.message, style = MaterialTheme.typography.bodyMedium, color = MpingeColors.RoseHover)
             }
 
             Button(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 16.dp),
+                enabled = selectedVariant != null && selectedVariant.stock > 0 && addState !is AddToBagState.Adding,
                 onClick = {
                     onTap()
-                    onAddToBag(product)
+                    viewModel.addToBag()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
             ) {
-                Text("Add to bag", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = when {
+                        addState is AddToBagState.Adding -> "Adding…"
+                        selectedVariant == null -> "Select a size"
+                        selectedVariant.stock <= 0 -> "Sold out"
+                        else -> "Add to bag · ${formatZAR(selectedVariant.price)}"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
     }
