@@ -13,3 +13,6 @@ data object BagRoute
 
 @Serializable
 data object AccountRoute
+
+@Serializable
+data class ProductDetailRoute(val slug: String)

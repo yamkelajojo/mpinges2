@@ -17,6 +17,7 @@ import com.mpinge.boutique.design.MpingeColors
 import com.mpinge.boutique.ui.account.AccountScreen
 import com.mpinge.boutique.ui.bag.BagScreen
 import com.mpinge.boutique.ui.home.HomeScreen
+import com.mpinge.boutique.ui.productdetail.ProductDetailScreen
 import com.mpinge.boutique.ui.shop.ShopScreen
 
 @Composable
@@ -26,6 +27,7 @@ fun MpingeNavHost(api: MpingeApi, navController: NavHostController = rememberNav
     val routes = listOf(HomeRoute, ShopRoute, BagRoute, AccountRoute)
     val selected = currentDestination?.let { dest ->
         routes.firstOrNull { dest.hasRoute(it::class) }
+            ?: if (dest.route?.startsWith("product/") == true) ShopRoute else HomeRoute
     } ?: HomeRoute
 
     Scaffold(
@@ -49,7 +51,13 @@ fun MpingeNavHost(api: MpingeApi, navController: NavHostController = rememberNav
             modifier = Modifier.padding(padding),
         ) {
             composable<HomeRoute> { HomeScreen(api = api) }
-            composable<ShopRoute> { ShopScreen() }
+            composable<ShopRoute> { ShopScreen(api = api) { slug ->
+                navController.navigate("product/$slug")
+            } }
+            composable("product/{slug}") { backStackEntry ->
+                val slug = backStackEntry.arguments?.getString("slug") ?: ""
+                ProductDetailScreen(api = api, slug = slug)
+            }
             composable<BagRoute> { BagScreen() }
             composable<AccountRoute> { AccountScreen() }
         }
