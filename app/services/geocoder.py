@@ -1,0 +1,51 @@
+"""Lightweight deterministic South African geocoder with zero external API keys."""
+
+SA_LOCATIONS: dict[str, tuple[float, float]] = {
+    "johannesburg": (-26.2041, 28.0473),
+    "sandton": (-26.1076, 28.0567),
+    "rosebank": (-26.1456, 28.0419),
+    "soweto": (-26.2485, 27.8540),
+    "midrand": (-25.9992, 28.1263),
+    "pretoria": (-25.7479, 28.2293),
+    "centurion": (-25.8603, 28.1894),
+    "cape town": (-33.9249, 18.4241),
+    "sea point": (-33.9175, 18.3865),
+    "camps bay": (-33.9511, 18.3775),
+    "stellenbosch": (-33.9321, 18.8602),
+    "paarl": (-33.7342, 18.9621),
+    "durban": (-29.8587, 31.0218),
+    "umhlanga": (-29.7254, 31.0849),
+    "pietermaritzburg": (-29.6006, 30.3794),
+    "east london": (-33.0153, 27.9116),
+    "mthatha": (-31.5889, 28.7844),
+    "gqeberha": (-33.9608, 25.6022),
+    "port elizabeth": (-33.9608, 25.6022),
+    "bloemfontein": (-29.0852, 26.1596),
+    "polokwane": (-23.8962, 29.4486),
+    "mbombela": (-25.4753, 30.9694),
+    "nelspruit": (-25.4753, 30.9694),
+    "mthwalume": (-30.4167, 30.6667),
+    "kimberley": (-28.7282, 24.7499),
+    "rustenburg": (-25.6676, 27.2421),
+    "george": (-33.9630, 22.4617),
+    "knysna": (-34.0351, 23.0465),
+    "gauteng": (-26.1456, 28.0419),
+    "western cape": (-33.9249, 18.4241),
+    "kwazulu-natal": (-29.8587, 31.0218),
+    "eastern cape": (-32.2968, 26.4194),
+}
+
+
+def geocode_address(city: str | None = None, state: str | None = None, line1: str | None = None) -> tuple[float, float]:
+    """Return (lat, lng) for a South African address, defaulting to Rosebank atelier."""
+    for candidate in (line1, city, state):
+        if not candidate:
+            continue
+        low = candidate.lower().strip()
+        if low in SA_LOCATIONS:
+            return SA_LOCATIONS[low]
+        for key, coords in SA_LOCATIONS.items():
+            if key in low:
+                return coords
+    # Default: Rosebank, Johannesburg (Mpinge's flagship)
+    return (-26.1456, 28.0419)

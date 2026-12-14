@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+uploads/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Secrets and local env
+.env
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# SDD workspace (ledgers, briefs)
+.superpowers/
+
+# Gradle / Android
+mobile/.gradle/
+mobile/build/
+mobile/composeApp/build/
+mobile/local.properties
+mobile/.kotlin/
+.kotlin/

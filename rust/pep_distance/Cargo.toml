@@ -1,0 +1,10 @@
+[package]
+name = "pep_distance"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pep_distance"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
