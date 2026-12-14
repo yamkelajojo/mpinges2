@@ -59,11 +59,6 @@ fun SplashScreen() {
                 style = MaterialTheme.typography.labelLarge,
                 color = MpingeColors.BlushSoft,
             )
-            Text(
-                text = "Fashion Boutique · Rosebank",
-                style = MaterialTheme.typography.labelSmall,
-                color = MpingeColors.RoseDust,
-            )
         }
     }
 }

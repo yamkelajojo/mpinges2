@@ -155,10 +155,16 @@ class MpingeApi(
         client.post("$baseUrl/notifications/read-all")
     }
 
-    suspend fun pepStores(lat: Float? = null, lng: Float? = null, limit: Int = 50): List<PepStore> =
+    suspend fun pepStores(
+        lat: Float? = null,
+        lng: Float? = null,
+        radiusKm: Float? = null,
+        limit: Int = 50,
+    ): List<PepStore> =
         client.get("$baseUrl/delivery/stores") {
             lat?.let { parameter("lat", it.toString()) }
             lng?.let { parameter("lng", it.toString()) }
+            radiusKm?.let { parameter("radius", it.toString()) }
             parameter("limit", limit.toString())
         }.parse<PepStoreList>().stores
 
