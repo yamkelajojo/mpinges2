@@ -88,7 +88,8 @@ There are exactly two payment rails: **Stripe** (card) and **Ozow** (instant EFT
 returns a URL for an in-app page (`/checkout/ozow/{reference}`) that says it is a
 simulation. No money moves. Going live means setting `OZOW_MERCHANT_ID`,
 `OZOW_API_KEY` and `OZOW_NOTIFY_URL` and implementing the two methods on
-`LiveOzowProvider` — nothing else changes. See `AGENTS.md` for the go-live checklist.
+`LiveOzowProvider` — nothing else changes. See `docs/ozow-go-live.md` for the runbook
+and `AGENTS.md` for the checklist.
 
 **The sandbox fallback is not a payment method.** When `STRIPE_SECRET` is unset *and*
 `APP_ENV=local`, an order can be completed through the development simulation, and

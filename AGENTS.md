@@ -85,6 +85,9 @@ Ozow is **simulated today**. `app/services/payments/ozow.py` defines:
 - `resolve_ozow_provider()`: credentials → live stub; sandbox without credentials →
   simulation; anything else → fail closed
 
+The deploy-time runbook, including the pre-flight checklist and the notification-path
+caveat, is in **`docs/ozow-go-live.md`**.
+
 To go live:
 
 1. Set `OZOW_MERCHANT_ID`, `OZOW_API_KEY`, `OZOW_NOTIFY_URL` in the environment.
