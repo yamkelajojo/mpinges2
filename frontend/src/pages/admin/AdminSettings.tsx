@@ -81,8 +81,11 @@ export function AdminSettingsPage() {
               value={form.delivery_adapter || 'mock'}
               onChange={set('delivery_adapter')}
               options={[
+                // PEP PAXI is a pickup network, not a carrier integration: there
+                // is no PEP API to fulfil against. The pickup adapter is chosen
+                // automatically by the delivery method, so it is not offered
+                // here as a global setting.
                 { label: 'Mock (PEP PAXI Sandbox)', value: 'mock' },
-                { label: 'PEP PAXI Live (Placeholder)', value: 'pep' },
               ]}
             />
           </FormLayout.Group>

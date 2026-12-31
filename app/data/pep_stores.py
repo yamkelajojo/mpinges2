@@ -5,6 +5,8 @@ latitude, longitude, and trading hours. Used for the store locator so
 customers can choose a PEP PAXI point as their delivery destination.
 """
 
+from fastapi import HTTPException
+
 PEP_STORES: list[dict] = [
     {
         "id": "pep-kzn-mthwalume",
@@ -439,6 +441,29 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     a = sin(dlat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dlng / 2) ** 2
     c = 2 * asin(sqrt(a))
     return c * 6371.0
+
+
+def store_by_id(store_id: str) -> dict | None:
+    """Look a store up by id, returning None when the id is unknown."""
+    for store in PEP_STORES:
+        if store["id"] == store_id:
+            return store
+    return None
+
+
+def validate_store_id(store_id: str) -> dict:
+    """Return the store for a client-supplied id, or raise a 422.
+
+    The client sends the id of a store it saw in the list; anything else is a
+    client bug or an attempt to ship to an address nobody has vetted.
+    """
+    store = store_by_id(store_id)
+    if store is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown PEP PAXI store: {store_id!r}. Fetch the list from /delivery/pep/stores.",
+        )
+    return store
 
 
 def find_nearest_stores(

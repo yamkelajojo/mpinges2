@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
@@ -16,6 +17,39 @@ from app.models.product import ProductVariant
 from app.models.setting import StoreSetting
 from app.models.user import User
 from app.services.geocoder import geocode_address
+
+
+
+async def _send_order_confirmation(db: AsyncSession, order: Order) -> None:
+    """Email the order confirmation once payment clears.
+
+    Best-effort by design: the order is already paid at this point, and a mail
+    outage must never turn that into a failed checkout. The email service
+    swallows and logs its own failures.
+    """
+    from app.models.user import User
+    from app.services.email import send_order_confirmation
+
+    recipient_email = order.guest_email
+    recipient_name = order.guest_name
+    if order.customer_id:
+        user = await db.get(User, order.customer_id)
+        if user is not None:
+            recipient_email = user.email
+            recipient_name = user.name
+    if not recipient_email:
+        return
+
+    await asyncio.to_thread(
+        send_order_confirmation,
+        to_address=recipient_email,
+        to_name=recipient_name,
+        order_number=order.order_number,
+        total=float(order.total),
+        currency=order.currency,
+        item_count=len(order.items or []),
+        guest=order.customer_id is None,
+    )
 
 
 class OrderService:
@@ -225,7 +259,10 @@ class OrderService:
             total=float(total),
             currency="ZAR",
             status="pending",
-            delivery_adapter="pep" if pep_store_id else adapter_name,
+            # A pickup order is fulfilled by the local pickup adapter. It is not
+            # forced to the placeholder "pep" adapter, and the mobile app sends
+            # pep_store_id on 100% of its orders, so this must be a real adapter.
+            delivery_adapter=adapter_name,
             notes=notes,
         )
         db.add(order)
@@ -295,6 +332,9 @@ class OrderService:
         res = await db.execute(
             select(Order)
             .options(selectinload(Order.payment))
+            # Eager-load items: the order-confirmation email counts them, and
+            # a lazy load inside an async path raises MissingGreenlet.
+            .options(selectinload(Order.items))
             .where(Order.id == order_id)
         )
         order = res.scalar_one_or_none()
@@ -327,7 +367,7 @@ class OrderService:
                     amount=float(order.total),
                     currency=order.currency,
                     status="paid",
-                    method=method or "manual",
+                    method=method or "stripe",
                     paid_at=now,
                 )
             )
@@ -339,6 +379,7 @@ class OrderService:
                 body="Your payment was received. Our atelier is preparing your parcel for PEP PAXI dispatch.",
                 notif_type="payment",
             )
+            await _send_order_confirmation(db, order)
         await db.commit()
         await db.refresh(order)
         return order

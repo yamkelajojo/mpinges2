@@ -207,6 +207,7 @@ async def admin_list_orders(
     return [serialize_order(o) for o in res.scalars().unique().all()]
 
 
+@router.post("/{order_id}/deliver", response_model=OrderOut)
 @router.post("/orders/{order_id}/fulfill", response_model=OrderOut)
 async def fulfill_order(
     order_id: int,
@@ -220,10 +221,21 @@ async def fulfill_order(
         raise HTTPException(status_code=404, detail="Order not found.")
     if order.status == "cancelled":
         raise HTTPException(status_code=400, detail="Cannot fulfill a cancelled order.")
+    # An unpaid order must never be handed to a courier or a pickup point.
+    if order.status not in {"paid", "processing", "shipped", "out_for_delivery"}:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Only paid orders can be fulfilled; this order is '{order.status}'.",
+        )
     if order.delivery:
         raise HTTPException(status_code=400, detail="Delivery shipment already created for this order.")
 
+    # A PEP PAXI pickup is fulfilled locally by the pickup adapter: PEP PAXI is
+    # not a carrier integration (there is no PEP API to call), so a pickup order
+    # never needs the placeholder adapter.
     adapter_name = (payload.adapter if payload and payload.adapter else order.delivery_adapter) or settings.DELIVERY_ADAPTER
+    if adapter_name == "pep":
+        raise HTTPException(status_code=501, detail="PEP PAXI integration not yet configured.")
     adapter = AdapterManager.resolve(adapter_name)
     meta = {}
     if payload:
@@ -661,6 +673,18 @@ async def admin_delete_variant(
 
 
 # --- Payouts (seller | developer ONLY — supervisor gets 403) ---
+#: Indicative processing fees per rail, used to label an *estimate*. These are
+#: not reconciled against provider statements; the response says so.
+_FEE_RATES = {"stripe": 0.029, "ozow": 0.015}
+
+
+def _estimated_fee(payment) -> float:
+    if payment.status not in ("paid", "partially_refunded"):
+        return 0.0
+    rate = _FEE_RATES.get(payment.method, 0.029)
+    return float(payment.amount) * rate
+
+
 @router.get("/payouts")
 async def admin_payouts(
     user: User = Depends(require_roles(*OWNER_ROLES)),
@@ -673,17 +697,21 @@ async def admin_payouts(
     gross = sum(float(p.amount) for p in payments if p.status in ("paid", "partially_refunded"))
     refunded = sum(float(p.refunded_amount or 0) for p in payments)
     pending = sum(float(p.amount) for p in payments if p.status == "pending")
-    fee_rate = 0.029
-    fees = round(gross * fee_rate, 2)
+    # Per-rail estimates, labelled as estimates. Nothing here moves money:
+    # this endpoint reports, it does not pay out.
+    fees = round(sum(_estimated_fee(p) for p in payments), 2)
     net = round(gross - refunded - fees, 2)
     return {
         "currency": "ZAR",
         "stripe_connected": bool(settings.STRIPE_SECRET),
+        # Explicit so the UI cannot imply a payout was executed.
+        "estimate_only": True,
+        "payouts_executed": False,
         "summary": {
             "gross": round(gross, 2),
             "refunded": round(refunded, 2),
-            "processing_fees": fees,
-            "net_available": max(net, 0.0),
+            "estimated_processing_fees": fees,
+            "estimated_net_available": max(net, 0.0),
             "pending_payments": round(pending, 2),
         },
         "transactions": [

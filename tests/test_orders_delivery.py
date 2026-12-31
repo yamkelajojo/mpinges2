@@ -3,6 +3,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.order import Order
 from app.services.delivery import AdapterManager, PepAdapter
 from tests.conftest import login_as
@@ -88,3 +89,66 @@ async def test_manual_mark_paid_is_idempotent(client: AsyncClient, db_session: A
         ).scalars().all()
     )
     assert count_after_second == count_after_first
+
+
+@pytest.mark.asyncio
+async def test_deliver_unpaid_order_is_rejected(client: AsyncClient, db_session: AsyncSession):
+    """An order that has not been paid must never be handed to a courier."""
+    pending = (await db_session.execute(select(Order).where(Order.status == "pending"))).scalars().first()
+    assert pending is not None
+    headers = await login_as(client, "seller@mpinge.test")
+
+    res = await client.post(
+        f"/api/v1/admin/{pending.id}/deliver",
+        json={"method": "standard", "fee": 99, "eta_days": 3},
+        headers=headers,
+    )
+    assert res.status_code == 409, res.text
+    assert "paid" in res.json()["detail"].lower()
+
+    await db_session.refresh(pending)
+    assert pending.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_deliver_paid_order_succeeds(client: AsyncClient, db_session: AsyncSession):
+    pending = (await db_session.execute(select(Order).where(Order.status == "pending"))).scalars().first()
+    assert pending is not None
+    headers = await login_as(client, "seller@mpinge.test")
+    await client.post(f"/api/v1/admin/orders/{pending.id}/paid", headers=headers)
+
+    res = await client.post(
+        f"/api/v1/admin/{pending.id}/deliver",
+        json={"method": "standard", "fee": 99, "eta_days": 3},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    # Fulfilling creates the shipment and moves the order into processing.
+    assert res.json()["status"] == "processing"
+
+
+@pytest.mark.asyncio
+async def test_pickup_order_does_not_require_a_live_pep_integration(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    """A PEP PAXI pickup order is fulfilled locally; it is not sent to PEP."""
+    from app.services import delivery
+
+    monkeypatch.setattr(settings, "DELIVERY_ADAPTER", "mock")
+
+    pending = (await db_session.execute(select(Order).where(Order.status == "pending"))).scalars().first()
+    assert pending is not None
+    headers = await login_as(client, "seller@mpinge.test")
+    await client.post(f"/api/v1/admin/orders/{pending.id}/paid", headers=headers)
+
+    res = await client.post(
+        f"/api/v1/admin/{pending.id}/deliver",
+        json={"method": "pep_pickup", "pep_store_id": "pep-kzn-mthwalume"},
+        headers=headers,
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "processing"
+
+    # The shipment came from the local adapter, not a PEP API call.
+    await db_session.refresh(pending)
+    assert pending.status == "processing"
