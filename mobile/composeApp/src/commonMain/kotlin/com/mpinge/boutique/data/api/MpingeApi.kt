@@ -17,6 +17,7 @@ import com.mpinge.boutique.data.api.dto.PepStore
 import com.mpinge.boutique.data.api.dto.PepStoreList
 import com.mpinge.boutique.data.api.dto.Product
 import com.mpinge.boutique.data.api.dto.ProductFacets
+import com.mpinge.boutique.data.api.dto.ProductList
 import com.mpinge.boutique.data.api.dto.RegisterRequest
 import com.mpinge.boutique.data.api.dto.StorefrontConfig
 import com.mpinge.boutique.data.api.dto.UpdateCartItemRequest
@@ -65,7 +66,7 @@ class MpingeApi(
         minPrice?.let { parameter("min_price", it.toString()) }
         maxPrice?.let { parameter("max_price", it.toString()) }
         sort?.let { parameter("sort", it) }
-    }.parse()
+    }.parse<ProductList>().items
 
     suspend fun getProduct(slug: String): Product =
         client.get("$baseUrl/products/$slug").parse()

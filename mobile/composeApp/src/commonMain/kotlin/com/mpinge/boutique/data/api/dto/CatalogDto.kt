@@ -37,6 +37,23 @@ data class Product(
     val variants: List<Variant> = emptyList(),
 )
 
+/**
+ * The paginated catalog envelope from `GET /api/v1/products`.
+ *
+ * The list endpoint returns a page rather than a bare array, so the client can
+ * show "page 2 of N" without downloading the whole catalog. Callers that only
+ * want the items use [ProductList.items]; total/page/pages stay available for
+ * when the shop screen wants real pagination.
+ */
+@Serializable
+data class ProductList(
+    val items: List<Product> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 0,
+    val page_size: Int = 0,
+    val pages: Int = 0,
+)
+
 @Serializable
 data class ProductFacets(
     val categories: List<FacetCategory> = emptyList(),

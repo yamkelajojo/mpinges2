@@ -25,10 +25,11 @@ class CatalogApiTest {
         baseUrl = "http://test/api/v1",
     )
 
-    @Test fun list_products_maps_snake_case_dto() = runTest {
+    @Test fun list_products_unwraps_the_paged_envelope() = runTest {
         val engine = MockEngine {
             respond(
-                content = """[{
+                content = """{
+                    "items": [{
                     "id": 1,
                     "title": "Silk Evening Dress",
                     "slug": "silk-evening-dress",
@@ -51,7 +52,9 @@ class CatalogApiTest {
                         "stock": 8,
                         "image": null
                     }]
-                }]""",
+                    }],
+                    "total": 1, "page": 1, "page_size": 24, "pages": 1
+                }""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
@@ -81,7 +84,7 @@ class CatalogApiTest {
             seenPath = request.url.encodedPath
             seenUrl = request.url.toString()
             respond(
-                content = "[]",
+                content = """{"items":[],"total":0,"page":1,"page_size":24,"pages":0}""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType to listOf("application/json")),
             )
