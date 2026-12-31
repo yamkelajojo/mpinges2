@@ -1,12 +1,11 @@
 package com.mpinge.boutique.ui.notifications
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Notification
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,7 +23,7 @@ class NotificationsViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = viewModelScope
     private val _state = MutableStateFlow<NotificationsState>(NotificationsState.Loading)
     val state: StateFlow<NotificationsState> = _state.asStateFlow()
 

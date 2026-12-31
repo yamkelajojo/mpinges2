@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Card,
   Button,
@@ -10,7 +10,11 @@ import {
 } from '@shopify/polaris';
 import { MapPin, Crosshair, Maximize, Minimize, X } from 'react-feather';
 import { api, errorMessage } from '../lib/api';
-import { PepStoreRouteMap } from './PepStoreRouteMap';
+// maplibre is ~500 kB; it is only wanted once a store has been picked, so it is
+// loaded on demand rather than in the checkout bundle.
+const PepStoreRouteMap = lazy(() =>
+  import('./PepStoreRouteMap').then((m) => ({ default: m.PepStoreRouteMap })),
+);
 import type { PepStore, DeliveryRoute } from '../types';
 
 interface Props {
@@ -132,10 +136,18 @@ export function PepStorePicker({ onSelect, selectedId }: Props) {
           </InlineStack>
 
           {selectedStore ? (
-            <PepStoreRouteMap
-              store={selectedStore}
-              onRouteReady={(r) => setRoute(r)}
-            />
+            <Suspense
+              fallback={
+                <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--mp-ink-muted)' }}>
+                  Loading the map…
+                </div>
+              }
+            >
+              <PepStoreRouteMap
+                store={selectedStore}
+                onRouteReady={(r) => setRoute(r)}
+              />
+            </Suspense>
           ) : (
             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--mp-ink-muted)' }}>
               Select a store to see the route on the 3D map.

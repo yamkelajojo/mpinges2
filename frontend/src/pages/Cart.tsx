@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Card, Button, Thumbnail, BlockStack, InlineStack, Text, Divider } from '@shopify/polaris';
 import { Plus, Minus, Trash2, ShoppingBag, ArrowRight, Lock } from 'react-feather';
-import { useCartStore } from '../store/cart';
+import { useCartStore, getShippingPolicy } from '../store/cart';
 import { formatZAR } from '../lib/format';
 import { imageSrc } from '../lib/images';
 import { AnimatedValue } from '../components/AnimatedValue';
 
 export function CartPage() {
   const { cart, updateItem, removeItem, loading, initialized } = useCartStore();
-  const threshold = cart.free_shipping_threshold || 1500;
+  const threshold = cart.free_shipping_threshold || getShippingPolicy().threshold;
   const remaining = Math.max(0, threshold - cart.subtotal);
   const progress = Math.min(100, (cart.subtotal / threshold) * 100);
 

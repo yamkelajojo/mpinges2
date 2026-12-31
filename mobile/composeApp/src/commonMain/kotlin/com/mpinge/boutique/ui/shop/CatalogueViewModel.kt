@@ -1,10 +1,9 @@
 package com.mpinge.boutique.ui.shop
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Product
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +22,7 @@ class CatalogueViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = viewModelScope
     private val _state = MutableStateFlow<CatalogueState>(CatalogueState.Loading)
     val state: StateFlow<CatalogueState> = _state.asStateFlow()
 

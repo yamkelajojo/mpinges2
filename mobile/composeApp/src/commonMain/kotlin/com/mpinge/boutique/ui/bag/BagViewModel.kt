@@ -1,13 +1,12 @@
 package com.mpinge.boutique.ui.bag
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Cart
 import com.mpinge.boutique.data.session.CartCountStore
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +24,7 @@ class BagViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = viewModelScope
     private val _state = MutableStateFlow<BagState>(BagState.Loading)
     val state: StateFlow<BagState> = _state.asStateFlow()
 

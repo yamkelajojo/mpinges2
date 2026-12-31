@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layouts/AppLayout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { AdminLayout } from './layouts/AdminLayout';
 import { HomePage } from './pages/Home';
 import { ShopPage } from './pages/Shop';
@@ -17,29 +18,34 @@ import { RegisterPage } from './pages/Register';
 import { AccountOrdersPage } from './pages/AccountOrders';
 import { AccountOrderDetailPage } from './pages/AccountOrderDetail';
 import { AccountNotificationsPage } from './pages/AccountNotifications';
-import { AdminDashboardPage } from './pages/admin/AdminDashboard';
-import { AdminOrdersPage } from './pages/admin/AdminOrders';
-import { AdminDeliveryPage } from './pages/admin/AdminDelivery';
-import { AdminChatPage } from './pages/admin/AdminChat';
-import { AdminDisputesPage } from './pages/admin/AdminDisputes';
-import { AdminCatalogPage } from './pages/admin/AdminCatalog';
-import { AdminPayoutsPage } from './pages/admin/AdminPayouts';
-import { AdminSettingsPage } from './pages/admin/AdminSettings';
-import { AdminStaffPage } from './pages/admin/AdminStaff';
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboardPage })));
+const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrders').then((m) => ({ default: m.AdminOrdersPage })));
+const AdminDeliveryPage = lazy(() => import('./pages/admin/AdminDelivery').then((m) => ({ default: m.AdminDeliveryPage })));
+const AdminChatPage = lazy(() => import('./pages/admin/AdminChat').then((m) => ({ default: m.AdminChatPage })));
+const AdminDisputesPage = lazy(() => import('./pages/admin/AdminDisputes').then((m) => ({ default: m.AdminDisputesPage })));
+const AdminCatalogPage = lazy(() => import('./pages/admin/AdminCatalog').then((m) => ({ default: m.AdminCatalogPage })));
+const AdminPayoutsPage = lazy(() => import('./pages/admin/AdminPayouts').then((m) => ({ default: m.AdminPayoutsPage })));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettings').then((m) => ({ default: m.AdminSettingsPage })));
+const AdminStaffPage = lazy(() => import('./pages/admin/AdminStaff').then((m) => ({ default: m.AdminStaffPage })));
 import { useAuthStore } from './store/auth';
-import { useCartStore } from './store/cart';
+import { loadStorefrontConfig, useCartStore } from './store/cart';
 
 export function App() {
   const hydrate = useAuthStore((s) => s.hydrate);
   const fetchCart = useCartStore((s) => s.fetchCart);
 
   useEffect(() => {
-    hydrate();
-    fetchCart();
+    // The shipping policy comes from the server, so the cart, the drawer and
+    // checkout all quote the same numbers the admin configured.
+    loadStorefrontConfig().then(() => {
+      hydrate();
+      fetchCart();
+    });
   }, [hydrate, fetchCart]);
 
   return (
     <BrowserRouter>
+      <ErrorBoundary area="the site">
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<HomePage />} />
@@ -58,7 +64,16 @@ export function App() {
           <Route path="/account/orders/:id" element={<AccountOrderDetailPage />} />
           <Route path="/account/notifications" element={<AccountNotificationsPage />} />
 
-          <Route path="/admin" element={<AdminLayout />}>
+          {/* The admin is a separate audience with a large bundle: every screen is
+              code-split, so a shopper never downloads it. */}
+          <Route
+            path="/admin"
+            element={
+              <Suspense fallback={<AdminLoading />}>
+                <AdminLayout />
+              </Suspense>
+            }
+          >
             <Route index element={<AdminDashboardPage />} />
             <Route path="orders" element={<AdminOrdersPage />} />
             <Route path="delivery" element={<AdminDeliveryPage />} />
@@ -73,6 +88,16 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
+  );
+}
+
+
+function AdminLoading() {
+  return (
+    <div className="mp-admin-shell" style={{ padding: 40, opacity: 0.6 }}>
+      Loading the atelier console…
+    </div>
   );
 }

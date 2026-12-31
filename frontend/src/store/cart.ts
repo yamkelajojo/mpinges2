@@ -13,6 +13,44 @@ const EMPTY_CART: Cart = {
   currency: 'ZAR',
 };
 
+/** Defaults, used only until /storefront/config has answered. */
+let shippingThreshold = 1500;
+let flatShippingFee = 95;
+
+/**
+ * Read the store's shipping policy from the server.
+ *
+ * The cart used to hardcode R1,500 and R95 in three places, so changing the
+ * policy in the admin had no effect on what the storefront told the shopper
+ * until a rebuild. This is the one place the values are sourced now.
+ */
+export async function loadStorefrontConfig(): Promise<void> {
+  try {
+    const config = await api.get<{
+      settings: Record<string, string | null>;
+      payment_methods: string[];
+      sandbox_payments: boolean;
+    }>('/storefront/config');
+    const threshold = Number(config.settings?.free_shipping_threshold);
+    const fee = Number(config.settings?.flat_shipping_fee);
+    if (Number.isFinite(threshold) && threshold > 0) shippingThreshold = threshold;
+    if (Number.isFinite(fee) && fee >= 0) flatShippingFee = fee;
+    paymentMethods = config.payment_methods ?? ['stripe', 'ozow'];
+    sandboxPayments = Boolean(config.sandbox_payments);
+  } catch {
+    // Keep the defaults; the cart is still usable.
+  }
+}
+
+export function getShippingPolicy(): { threshold: number; fee: number } {
+  return { threshold: shippingThreshold, fee: flatShippingFee };
+}
+
+/** Payment rails the server actually offers. */
+export let paymentMethods: string[] = ['stripe', 'ozow'];
+/** Whether the sandbox simulation may be offered (never in production). */
+export let sandboxPayments = false;
+
 interface CartState {
   cart: Cart;
   loading: boolean;
@@ -37,7 +75,7 @@ interface CartState {
 function recompute(items: CartItem[]): Cart {
   const subtotal = items.reduce((acc, i) => acc + i.unit_price * i.quantity, 0);
   const item_count = items.reduce((acc, i) => acc + i.quantity, 0);
-  const shipping = subtotal === 0 || subtotal >= 1500 ? 0 : 95;
+  const shipping = subtotal === 0 || subtotal >= shippingThreshold ? 0 : flatShippingFee;
   return {
     ...EMPTY_CART,
     items,

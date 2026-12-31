@@ -216,7 +216,7 @@ export function CheckoutPage() {
                   <BlockStack gap="300">
                     <InlineStack gap="200" blockAlign="center">
                       <MapPin size={16} color="var(--mp-rose)" />
-                      <Text as="h2" variant="headingMd">Delivery Method</Text>
+                      <Text as="h2" variant="headingMd">Delivery Destination</Text>
                     </InlineStack>
 
                     <div
@@ -314,7 +314,7 @@ export function CheckoutPage() {
                   <BlockStack gap="300">
                     <InlineStack gap="200" blockAlign="center">
                       <Truck size={16} color="var(--mp-rose)" />
-                      <Text as="h2" variant="headingMd">Delivery Method</Text>
+                      <Text as="h2" variant="headingMd">Shipping</Text>
                     </InlineStack>
                     <div
                       style={{
@@ -328,9 +328,15 @@ export function CheckoutPage() {
                       }}
                     >
                       <div>
-                        <div style={{ fontSize: '0.92rem' }}>PEP PAXI Nationwide Parcel</div>
+                        <div style={{ fontSize: '0.92rem' }}>
+                          {deliveryMethod === 'pep_store'
+                            ? 'Collect from your PEP PAXI point'
+                            : 'Courier to your address'}
+                        </div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--mp-ink-muted)' }}>
-                          3–5 business days · Full tracking &amp; map pin
+                          {deliveryMethod === 'pep_store'
+                            ? '3–5 business days · We notify you when it is ready'
+                            : '3–5 business days · Tracking on your order page'}
                         </div>
                       </div>
                       <span>{cart.shipping === 0 ? 'Free' : formatZAR(cart.shipping)}</span>

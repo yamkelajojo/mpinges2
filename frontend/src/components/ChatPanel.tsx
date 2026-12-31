@@ -18,6 +18,7 @@ export function ChatPanel({ orderId, title = 'Private Order Concierge', height =
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const stableKeys = useRef(new Map<number, string>());
 
@@ -33,15 +34,35 @@ export function ChatPanel({ orderId, title = 'Private Order Concierge', height =
 
   useEffect(() => {
     load();
-    const interval = setInterval(load, 6000);
 
-    // Best-effort WebSocket live updates with polling fallback
+    // WebSocket first: live messages arrive without polling. Polling is the
+    // fallback for when the socket is unavailable (an older proxy, a closed
+    // tab) or drops, and it is only started when the socket is not connected so
+    // the two do not race each other.
     let ws: WebSocket | null = null;
+    let pollTimer: number | null = null;
+    let closed = false;
+
+    const startPolling = () => {
+      if (closed || pollTimer !== null) return;
+      pollTimer = window.setInterval(load, 6000);
+    };
+    const stopPolling = () => {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
     try {
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
       // No token in the query string: it would land in proxy logs and browser
       // history. The HttpOnly session cookie authenticates the socket.
       ws = new WebSocket(`${proto}://${window.location.host}/api/v1/ws/orders/${orderId}/chat`);
+      ws.onopen = () => {
+        setConnected(true);
+        stopPolling();
+      };
       ws.onmessage = (evt) => {
         try {
           const parsed = JSON.parse(evt.data);
@@ -54,12 +75,24 @@ export function ChatPanel({ orderId, title = 'Private Order Concierge', height =
           // ignore
         }
       };
+      ws.onerror = () => {
+        setConnected(false);
+        startPolling();
+      };
+      ws.onclose = () => {
+        if (closed) return;
+        setConnected(false);
+        // The socket went away; keep the conversation usable by polling.
+        startPolling();
+      };
     } catch {
-      // polling handles it
+      setConnected(false);
+      startPolling();
     }
 
     return () => {
-      clearInterval(interval);
+      closed = true;
+      stopPolling();
       ws?.close();
     };
   }, [orderId]);
@@ -111,7 +144,12 @@ export function ChatPanel({ orderId, title = 'Private Order Concierge', height =
               {title}
             </Text>
           </InlineStack>
-          <Badge tone="info">AES-256-GCM</Badge>
+          <InlineStack gap="200" blockAlign="center">
+            <Badge tone={connected ? "success" : "attention"}>
+              {connected ? "Live" : "Polling"}
+            </Badge>
+            <Badge tone="info">AES-256-GCM</Badge>
+          </InlineStack>
         </InlineStack>
 
         <Text as="p" variant="bodyXs" tone="subdued">

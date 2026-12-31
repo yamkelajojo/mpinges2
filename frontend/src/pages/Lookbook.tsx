@@ -1,5 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'react-feather';
+import { api } from '../lib/api';
+import { formatZAR } from '../lib/format';
+import type { Product } from '../types';
 
 const CHAPTERS = [
   {
@@ -8,7 +12,7 @@ const CHAPTERS = [
     note: 'Warm limestone arches meet liquid mulberry silk. Bias-cut drapery designed to catch the low Highveld sun.',
     image: '/images/hero-campaign.jpg?v=1',
     slug: 'amara-draped-silk-gown',
-    piece: 'Amara Draped Silk Gown — R4,850',
+    piece: 'Amara Draped Silk Gown',
   },
   {
     num: '02',
@@ -16,7 +20,7 @@ const CHAPTERS = [
     note: 'Tailoring softened with a darkish rose undertone. Double-breasted structure built to carry from studio to supper.',
     image: '/images/prod-velvet-blazer.jpg?v=1',
     slug: 'zola-tailored-velvet-blazer',
-    piece: 'Zola Tailored Velvet Blazer — R3,290',
+    piece: 'Zola Tailored Velvet Blazer',
   },
   {
     num: '03',
@@ -24,7 +28,7 @@ const CHAPTERS = [
     note: 'Unbleached ivory flax washed to whisper softness. Effortless proportion for Camps Bay and Stellenbosch mornings.',
     image: '/images/prod-linen-set.jpg?v=1',
     slug: 'lindiwe-ivory-linen-resort-set',
-    piece: 'Lindiwe Ivory Linen Resort Set — R1,890',
+    piece: 'Lindiwe Ivory Linen Resort Set',
   },
   {
     num: '04',
@@ -32,7 +36,7 @@ const CHAPTERS = [
     note: 'Obsidian matte crepe sculpted with invisible boning — restraint taken to its most luminous conclusion.',
     image: '/images/prod-evening-gown.jpg?v=1',
     slug: 'kaya-sculpted-crepe-gown',
-    piece: 'Kaya Sculpted Crepe Gown — R3,950',
+    piece: 'Kaya Sculpted Crepe Gown',
   },
   {
     num: '05',
@@ -40,11 +44,40 @@ const CHAPTERS = [
     note: 'Vegetable-tanned calfskin curved after the unfolding king protea, paired with hand-rolled blush silk twill.',
     image: '/images/prod-accessories-bag.jpg?v=1',
     slug: 'protea-sculpted-calfskin-bag',
-    piece: 'Protea Sculpted Calfskin Bag — R2,650',
+    piece: 'Protea Sculpted Calfskin Bag',
   },
 ];
 
 export function LookbookPage() {
+  // Prices are read from the catalog: the editorial copy used to carry hardcoded
+  // prices that drifted from the store, so a reader could be quoted one figure
+  // and charged another.
+  const [prices, setPrices] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.allSettled(
+      CHAPTERS.map((ch) => api.get<Product>(`/products/${encodeURIComponent(ch.slug)}`)),
+    )
+      .then((results) => {
+        if (cancelled) return;
+        const next: Record<string, number> = {};
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            next[CHAPTERS[index].slug] = result.value.base_price;
+          }
+        });
+        setPrices(next);
+      })
+      .catch(() => {
+        // Without prices the page still renders the editorial; the price is
+        // omitted rather than guessed.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <div>
       <section className="mp-section--velvet" style={{ padding: 'clamp(4rem, 8vw, 7rem) 0', textAlign: 'center' }}>
@@ -90,6 +123,7 @@ export function LookbookPage() {
                 <p style={{ color: 'var(--mp-ink-soft)', fontSize: '1rem', marginBottom: '1.75rem' }}>{ch.note}</p>
                 <div style={{ fontSize: '0.78rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--mp-ink-muted)', marginBottom: '1rem' }}>
                   Featured: {ch.piece}
+                  {prices[ch.slug] !== undefined && ` — ${formatZAR(prices[ch.slug])}`}
                 </div>
                 <Link to={`/product/${ch.slug}`} className="mp-btn mp-btn--primary mp-btn--sm">
                   Shop This Look <ArrowRight size={14} />

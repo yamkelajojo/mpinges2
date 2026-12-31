@@ -1,13 +1,12 @@
 package com.mpinge.boutique.ui.wishlist
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.mpinge.boutique.data.api.MpingeApi
 import com.mpinge.boutique.data.api.dto.Product
 import com.mpinge.boutique.data.local.WishlistStore
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +24,7 @@ class WishlistViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = viewModelScope
     private val _state = MutableStateFlow<WishlistState>(WishlistState.Loading)
     val state: StateFlow<WishlistState> = _state.asStateFlow()
 

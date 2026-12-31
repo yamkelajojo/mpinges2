@@ -2291,3 +2291,31 @@ img {
   margin: 0.75rem 0.75rem;
   background: var(--mp-border);
 }
+
+
+/* Quick-add size chooser: the shopper picks a size instead of receiving the
+   first one in stock. */
+.mp-pcard-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: center;
+}
+.mp-pcard-size {
+  min-width: 2.4rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--mp-rose, #a8557a);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--mp-ink, #2b2b2b);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.mp-pcard-size:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.mp-pcard-size:hover:not(:disabled) {
+  background: var(--mp-blush-soft, #f6e7ec);
+}

@@ -15,7 +15,7 @@ import {
   Select,
 } from '@shopify/polaris';
 import { ArrowLeft, CreditCard, AlertTriangle, MapPin } from 'react-feather';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 import { formatDate, formatZAR } from '../lib/format';
 import { imageSrc } from '../lib/images';
 import { statusLabel, statusTone } from '../lib/delivery';
@@ -42,11 +42,21 @@ export function AccountOrderDetailPage() {
   const [note, setNote] = useState('');
   const [submittingDispute, setSubmittingDispute] = useState(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pollCount, setPollCount] = useState(0);
+  const POLL_INTERVAL_MS = 4000;
+  const MAX_POLLS = 15;
+
   async function load() {
     if (!id) return;
     try {
       const data = await api.get<Order>(`/orders/${id}`);
       setOrder(data);
+      setLoadError(null);
+    } catch (err) {
+      // A failed refresh must not silently leave the page showing stale state
+      // (or a blank screen). Surface it and let the next poll retry.
+      setLoadError(errorMessage(err, 'Could not load this order.'));
     } finally {
       setLoading(false);
     }
@@ -54,16 +64,39 @@ export function AccountOrderDetailPage() {
 
   useEffect(() => {
     if (user) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user]);
 
+  // Poll for a pending order's payment to clear, but not forever: an order that
+  // is still pending after a minute has not been paid, and the page should stop
+  // asking rather than hammer the API from an open tab.
   useEffect(() => {
     if (params.get('paid') !== '1' || !order || order.status !== 'pending') return;
-    const timer = window.setInterval(load, 4000);
-    return () => window.clearInterval(timer);
-  }, [params, order?.status, id, user]);
+    if (pollCount >= MAX_POLLS) return;
+    const timer = window.setTimeout(() => {
+      setPollCount((n) => n + 1);
+      load();
+    }, POLL_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, order?.status, id, user, pollCount]);
 
   if (!initialized) return null;
   if (!user) return <Navigate to={`/login?next=/account/orders/${id}`} replace />;
+
+  if (loadError && !order) {
+    return (
+      <div className="mp-container mp-section">
+        <div className="mp-empty-state" role="alert">
+          <h1 className="mp-section-title">We could not load this order</h1>
+          <p>{loadError}</p>
+          <button type="button" className="mp-btn mp-btn--primary mp-btn--sm" onClick={() => load()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
