@@ -1,6 +1,6 @@
 """ctypes bindings for the C payment_checksum library.
 
-Validates Luhn card numbers and ISO 8583-style references (M-Pesa / Ozwo).
+Validates Luhn card numbers and ISO 8583-style payment references.
 Falls back to pure-Python Luhn if the shared library is unavailable.
 """
 
@@ -65,7 +65,7 @@ def luhn_validate(number: str | None) -> bool:
 
 
 def iso8583_validate_ref(ref: str | None, min_len: int = 4, max_len: int = 32) -> bool:
-    """Validate an ISO 8583-style reference (M-Pesa / Ozow)."""
+    """Validate an ISO 8583-style payment reference."""
     if not ref:
         return False
 

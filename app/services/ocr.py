@@ -1,4 +1,4 @@
-"""OCR service for proof-of-payment receipts (EFT slips, M-Pesa screenshots, bank receipts).
+"""OCR service for proof-of-payment receipts (EFT slips, bank receipts).
 
 Attempts real OCR via ``pytesseract``/tesseract when both are available, otherwise
 degrades gracefully to a stub so the rest of the app keeps working without the
