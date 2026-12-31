@@ -7,7 +7,6 @@ data class Address(
     val id: Int? = null,
     val label: String? = null,
     val recipient_name: String? = null,
-    val phone: String? = null,
     val line1: String,
     val line2: String? = null,
     val city: String,
@@ -27,7 +26,6 @@ data class CheckoutRequest(
     val address: Address? = null,
     val address_id: Int? = null,
     val payment_method: String,
-    val phone: String? = null,
     val notes: String? = null,
     val pep_store_id: String? = null,
     val pep_store_name: String? = null,
@@ -45,7 +43,6 @@ data class CheckoutResult(
     val checkout_url: String? = null,
     val mode: String,
     val reference: String? = null,
-    val phone: String? = null,
     val message: String? = null,
     val warning: String? = null,
 )

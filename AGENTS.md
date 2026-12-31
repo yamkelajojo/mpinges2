@@ -138,3 +138,12 @@ no longer offers it as a global adapter.
   `frontend/` and `alembic/`.
 - **Optional dependencies are guarded, not assumed.** `routing` and `extras` are extras;
   tests skip when they are absent rather than failing.
+- **Sandbox payment URLs are backend-relative.** With `APP_ENV=local` and no `OZOW_*` keys the
+  simulated provider returns `checkout_url = /checkout/ozow/{reference}`, which is a route of this
+  backend rather than an external page — an outside browser cannot open it. Mobile resolves such
+  paths against the API origin (`resolveBackendUrl` in `ImageUrls.kt`) and web navigates to them
+  inside the SPA. **Real Ozow returns an absolute URL**, which both clients must leave untouched;
+  see `docs/ozow-go-live.md`.
+- **Mobile DTOs drift silently.** No sandbox has a JDK, so the Kotlin cannot be compiled here and
+  a changed response shape only shows up at runtime. `tools/dto_sweep.sh` diffs live responses
+  against every consumed DTO; run it after any response change.

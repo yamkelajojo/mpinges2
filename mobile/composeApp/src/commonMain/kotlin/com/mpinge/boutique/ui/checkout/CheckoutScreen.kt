@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mpinge.boutique.data.api.MpingeApi
+import com.mpinge.boutique.data.api.resolveBackendUrl
 import com.mpinge.boutique.data.api.dto.CheckoutResult
 import com.mpinge.boutique.data.api.dto.PepStore
 import com.mpinge.boutique.data.session.AuthSession
@@ -258,7 +259,11 @@ private fun Confirmation(
         }
         result.checkout_url?.let { url ->
             Button(
-                onClick = { openUrl(url) },
+                // The sandbox provider returns a backend-relative path
+                // ("/checkout/ozow/{reference}") that no external browser can
+                // open, so resolve it against the API origin first. Real Ozow
+                // returns an absolute URL, which resolveBackendUrl leaves alone.
+                onClick = { openUrl(resolveBackendUrl(url) ?: url) },
                 colors = ButtonDefaults.buttonColors(containerColor = MpingeColors.Rose),
             ) { Text("Continue to payment") }
         }
