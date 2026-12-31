@@ -10,6 +10,8 @@ import { WishlistPage } from './pages/Wishlist';
 import { CartPage } from './pages/Cart';
 import { CheckoutPage } from './pages/Checkout';
 import { OzowCheckoutPage } from './pages/OzowCheckout';
+import { ResetPasswordPage } from './pages/ResetPassword';
+import { TrackOrderPage } from './pages/TrackOrder';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
 import { AccountOrdersPage } from './pages/AccountOrders';
@@ -50,6 +52,8 @@ export function App() {
           <Route path="/checkout/ozow/:reference" element={<OzowCheckoutPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/track-order" element={<TrackOrderPage />} />
           <Route path="/account/orders" element={<AccountOrdersPage />} />
           <Route path="/account/orders/:id" element={<AccountOrderDetailPage />} />
           <Route path="/account/notifications" element={<AccountNotificationsPage />} />
