@@ -1,3 +1,6 @@
+import asyncio
+import hashlib
+import secrets
 import threading
 import time
 from collections import defaultdict, deque
@@ -8,12 +11,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import AUTH_COOKIE, get_current_user, read_session_id
+from app.api.deps import (
+    AUTH_COOKIE,
+    get_current_user,
+    get_current_user_optional,
+    read_session_id,
+)
 from app.config import settings
 from app.database import get_db
 from app.models.cart import Cart, CartItem
+from app.models.password_reset import PasswordResetToken
 from app.models.user import User
-from app.schemas import LoginIn, RegisterIn, TokenOut, UserOut, UserUpdateIn
+from app.schemas import (
+    LoginIn,
+    PasswordChangeIn,
+    PasswordResetCompleteIn,
+    PasswordResetRequestIn,
+    RegisterIn,
+    TokenOut,
+    UserOut,
+    UserUpdateIn,
+)
 from app.services.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -90,7 +108,7 @@ async def _merge_guest_cart(db: AsyncSession, request: Request, user: User) -> N
 
 
 def _issue_token_response(response: Response, user: User) -> TokenOut:
-    token = create_access_token(user.id, user.role)
+    token = create_access_token(user.id, user.role, token_version=user.token_version)
     response.set_cookie(
         key=AUTH_COOKIE,
         value=token,
@@ -171,7 +189,17 @@ async def login_json(
 
 
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(
+    response: Response,
+    request: Request,
+    user: User | None = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db),
+):
+    # Clear the cookie, and also invalidate every token still in flight. The
+    # cookie is not the only copy a token can exist in.
+    if user is not None:
+        user.token_version += 1
+        await db.commit()
     response.delete_cookie(AUTH_COOKIE, path="/")
     return {"ok": True}
 
@@ -194,3 +222,113 @@ async def update_me(
     await db.commit()
     await db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@router.post("/me/password")
+async def change_password(
+    payload: PasswordChangeIn,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the password and invalidate every other session.
+
+    The caller is re-issued a token for the current session so they are not
+    logged out of the page they are on; every older token dies with the bump.
+    """
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=422, detail="The new passwords do not match.")
+    if len(payload.new_password) < 8:
+        raise HTTPException(status_code=422, detail="The new password must be at least 8 characters.")
+
+    user.password_hash = hash_password(payload.new_password)
+    user.token_version += 1
+    await db.commit()
+    await db.refresh(user)
+    return _issue_token_response(response, user)
+
+
+# --- Password reset --------------------------------------------------------
+#
+# Reset tokens are stored hashed with a 30-minute expiry and are single use.
+# The request endpoint always answers the same way whether or not the address
+# belongs to an account, so it cannot be used to enumerate customers.
+
+RESET_TOKEN_TTL_SECONDS = 30 * 60
+
+
+def _hash_reset_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@router.post("/password-reset/request")
+async def request_password_reset(
+    payload: PasswordResetRequestIn,
+    db: AsyncSession = Depends(get_db),
+):
+    from app.models.user import User as UserModel
+    from app.services.email import send_password_reset
+
+    email = payload.email.lower().strip()
+    res = await db.execute(select(UserModel).where(UserModel.email == email))
+    user = res.scalar_one_or_none()
+    if user is not None and user.is_active:
+        token = secrets.token_urlsafe(32)
+        from datetime import datetime, timedelta, timezone
+
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=_hash_reset_token(token),
+                expires_at=datetime.now(timezone.utc) + timedelta(seconds=RESET_TOKEN_TTL_SECONDS),
+            )
+        )
+        await db.commit()
+
+        reset_url = f"{settings.APP_URL.rstrip('/')}/reset-password?token={token}"
+        await asyncio.to_thread(
+            send_password_reset,
+            to_address=user.email,
+            to_name=user.name,
+            reset_url=reset_url,
+        )
+
+    # Same response either way: no account enumeration.
+    return {"ok": True, "detail": "If that address belongs to an account, a reset link has been sent."}
+
+
+@router.post("/password-reset/complete")
+async def complete_password_reset(
+    payload: PasswordResetCompleteIn,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import datetime, timezone
+
+    from app.models.password_reset import PasswordResetToken as PRT
+    from app.models.user import User as UserModel
+
+    token_hash = _hash_reset_token(payload.token)
+    res = await db.execute(select(PRT).where(PRT.token_hash == token_hash))
+    reset = res.scalar_one_or_none()
+    if reset is None or reset.used_at is not None:
+        raise HTTPException(status_code=400, detail="That reset link is no longer valid.")
+    if reset.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="That reset link has expired.")
+
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=422, detail="The passwords do not match.")
+
+    user = await db.get(UserModel, reset.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="That reset link is no longer valid.")
+
+    user.password_hash = hash_password(payload.new_password)
+    # Changing the password invalidates every session, including any attacker's.
+    user.token_version += 1
+    reset.used_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(user)
+    return _issue_token_response(response, user)

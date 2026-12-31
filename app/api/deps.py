@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
 from app.models.user import User
-from app.services.security import ALGORITHM
+from app.services.security import ALGORITHM, decode_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token", auto_error=False)
 COOKIE_NAME = "mpinges_cart_sid"
@@ -59,6 +59,26 @@ def _extract_token(request: Request, bearer_token: str | None) -> str | None:
     return request.cookies.get(AUTH_COOKIE)
 
 
+async def _load_user(db: AsyncSession, payload: dict) -> User | None:
+    """Resolve a decoded token to a user, enforcing the token version.
+
+    The version check is what makes logout and password changes actually end a
+    session: a stolen token minted before the bump is refused, even though its
+    signature is valid and it has not expired.
+    """
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        return None
+    res = await db.execute(select(User).where(User.id == user_id))
+    user = res.scalar_one_or_none()
+    if user is None:
+        return None
+    if payload.get("tv", 0) != user.token_version:
+        return None
+    return user
+
+
 async def get_optional_user(
     request: Request,
     token: str | None = Depends(oauth2_scheme),
@@ -67,14 +87,11 @@ async def get_optional_user(
     raw_token = _extract_token(request, token)
     if not raw_token:
         return None
-    try:
-        payload = jwt.decode(raw_token, settings.SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp"]})
-        user_id = int(payload["sub"])
-    except (InvalidTokenError, ValueError, KeyError):
+    payload = decode_token(raw_token)
+    if payload is None:
         return None
-    res = await db.execute(select(User).where(User.id == user_id))
-    user = res.scalar_one_or_none()
-    if not user or not user.is_active:
+    user = await _load_user(db, payload)
+    if user is None or not user.is_active:
         return None
     return user
 
@@ -87,14 +104,11 @@ async def get_current_user(
     raw_token = _extract_token(request, token)
     if not raw_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    try:
-        payload = jwt.decode(raw_token, settings.SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp"]})
-        user_id = int(payload["sub"])
-    except (InvalidTokenError, ValueError, KeyError):
+    payload = decode_token(raw_token)
+    if payload is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
-    res = await db.execute(select(User).where(User.id == user_id))
-    user = res.scalar_one_or_none()
-    if not user or not user.is_active:
+    user = await _load_user(db, payload)
+    if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return user
 
@@ -110,3 +124,12 @@ def require_roles(*roles: str):
 
 STAFF_ROLES = ("seller", "supervisor", "developer")
 OWNER_ROLES = ("seller", "developer")
+
+
+async def get_current_user_optional(
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Current user, or None. For endpoints where being signed out is legal."""
+    return await get_optional_user(request, token, db)
