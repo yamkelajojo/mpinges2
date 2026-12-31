@@ -1,22 +1,18 @@
 const API_BASE = '/api/v1';
-const TOKEN_KEY = 'mpinges_access_token';
 const CART_SID_KEY = 'mpinges_cart_sid_header';
 
+// The session token is transported by an HttpOnly, Secure, SameSite=Lax cookie
+// set by the API on login and cleared on logout. It is deliberately NOT stored
+// in localStorage: anything readable from JavaScript is readable by any
+// injected script, and a stolen JWT is valid until it expires. `credentials:
+// 'include'` below is what makes the cookie travel with each request.
 export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return null;
 }
 
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore storage errors
-  }
+export function setStoredToken(_token: string | null): void {
+  // Kept as a no-op so callers that used to persist the token keep working.
+  // Clearing local state is enough; the cookie is cleared by the server.
 }
 
 export class ApiError extends Error {
@@ -33,10 +29,6 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong'): s
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
-  const token = getStoredToken();
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
   const sid = (() => {
     try {
       return localStorage.getItem(CART_SID_KEY);

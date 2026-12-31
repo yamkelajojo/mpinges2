@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import STAFF_ROLES, get_current_user
+from app.api.deps import AUTH_COOKIE, STAFF_ROLES, _load_user, get_current_user
 from app.config import settings
 from app.database import AsyncSessionLocal, get_db
 from app.models.chat import ChatMessage
@@ -14,7 +14,7 @@ from app.models.order import Order
 from app.models.user import User
 from app.schemas import ChatMessageIn, ChatMessageOut
 from app.services.encryption import encryption_service
-from app.services.security import ALGORITHM
+from app.services.security import ALGORITHM, decode_token
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["chat"])
@@ -115,19 +115,23 @@ async def send_chat_message(
 
 @router.websocket("/ws/orders/{order_id}/chat")
 async def order_chat_ws(websocket: WebSocket, order_id: int):
-    token = websocket.query_params.get("token") or websocket.cookies.get("mpinges_token")
+    """Authenticate the chat socket from the HttpOnly cookie only.
+
+    A token in the query string is a leak: it ends up in proxy access logs,
+    browser history and any Referer header. The cookie is sent automatically by
+    the browser and is not readable by script.
+    """
+    token = websocket.cookies.get(AUTH_COOKIE)
     if not token:
         await websocket.close(code=4401)
         return
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM], options={"require": ["exp"]})
-        user_id = int(payload["sub"])
-    except (InvalidTokenError, ValueError, KeyError):
+    payload = decode_token(token)
+    if payload is None:
         await websocket.close(code=4401)
         return
 
     async with AsyncSessionLocal() as db:
-        user = await db.get(User, user_id)
+        user = await _load_user(db, payload)
         order = await db.get(Order, order_id)
         if not user or not user.is_active or not order or not _can_access_order_chat(user, order):
             await websocket.close(code=4403)

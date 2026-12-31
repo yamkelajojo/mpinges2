@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { api, setStoredToken } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import type { User } from '../types';
 import { useCartStore } from './cart';
 
@@ -21,16 +21,19 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const user = await api.get<User>('/auth/me');
       set({ user, initialized: true });
-    } catch {
-      setStoredToken(null);
-      set({ user: null, initialized: true });
+    } catch (err) {
+      // Only a 401 means "signed out". A network blip or a 500 must not log the
+      // visitor out of the app, which used to be what happened.
+      if (err instanceof ApiError && err.status === 401) {
+        set({ user: null });
+      }
+      set({ initialized: true });
     }
   },
   login: async (email, password) => {
     set({ loading: true });
     try {
       const res = await api.post<{ access_token: string; user: User }>('/auth/login', { email, password });
-      setStoredToken(res.access_token);
       set({ user: res.user, loading: false, initialized: true });
       await useCartStore.getState().fetchCart();
       return res.user;
@@ -48,7 +51,6 @@ export const useAuthStore = create<AuthState>((set) => ({
         password,
         phone,
       });
-      setStoredToken(res.access_token);
       set({ user: res.user, loading: false, initialized: true });
       await useCartStore.getState().fetchCart();
       return res.user;
@@ -63,7 +65,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // ignore
     }
-    setStoredToken(null);
     set({ user: null });
     await useCartStore.getState().fetchCart();
   },

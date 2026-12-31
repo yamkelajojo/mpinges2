@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, Scrollable, TextField, Button, BlockStack, InlineStack, Text, Badge } from '@shopify/polaris';
 import { Lock, Send } from 'react-feather';
-import { api, getStoredToken } from '../lib/api';
+import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useAuthStore } from '../store/auth';
 import type { ChatMessage } from '../types';
@@ -38,10 +38,10 @@ export function ChatPanel({ orderId, title = 'Private Order Concierge', height =
     // Best-effort WebSocket live updates with polling fallback
     let ws: WebSocket | null = null;
     try {
-      const token = getStoredToken();
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-      ws = new WebSocket(`${proto}://${window.location.host}/api/v1/ws/orders/${orderId}/chat${qs}`);
+      // No token in the query string: it would land in proxy logs and browser
+      // history. The HttpOnly session cookie authenticates the socket.
+      ws = new WebSocket(`${proto}://${window.location.host}/api/v1/ws/orders/${orderId}/chat`);
       ws.onmessage = (evt) => {
         try {
           const parsed = JSON.parse(evt.data);
