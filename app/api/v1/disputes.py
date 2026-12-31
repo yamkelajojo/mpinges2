@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +11,7 @@ from app.models.dispute import Dispute
 from app.models.order import Order
 from app.models.user import User
 from app.schemas import DisputeIn, DisputeOut, DisputeResolveIn
+from app.services.payments import RefundError, refund_payment
 from app.services.order_service import OrderService
 
 router = APIRouter(tags=["disputes"])
@@ -84,22 +87,39 @@ async def resolve_dispute(
     if not dispute:
         raise HTTPException(status_code=404, detail="Dispute not found.")
 
-    if payload.status:
-        dispute.status = payload.status
     if payload.resolution:
+        # Money moves first, and only then does the dispute change state. A
+        # failed refund therefore leaves the dispute untouched rather than
+        # half-resolved, and a customer is never told they were refunded when
+        # no money moved.
+        payment = dispute.order.payment if dispute.order else None
+        refunded: float | None = None
+        if payment is not None and payload.resolution in ("refund", "partial"):
+            requested = (
+                payment.amount if payload.resolution == "refund" else payload.refund_amount or 0
+            )
+            try:
+                refunded = float(
+                    await refund_payment(payment, Decimal(str(requested)))
+                )
+            except RefundError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+
         dispute.resolution = payload.resolution
         dispute.status = "resolved"
         dispute.resolved_by_id = user.id
-        payment = dispute.order.payment if dispute.order else None
-        if payload.resolution == "refund" and payment:
-            dispute.refund_amount = float(payment.amount)
-            payment.refunded_amount = float(payment.amount)
-            payment.status = "refunded"
-        elif payload.resolution == "partial" and payment:
-            amt = min(float(payload.refund_amount or 0), float(payment.amount))
-            dispute.refund_amount = amt
-            payment.refunded_amount = amt
-            payment.status = "partially_refunded"
+        if refunded is not None and payment is not None:
+            dispute.refund_amount = refunded
+            payment.refunded_amount = float(payment.refunded_amount or 0) + refunded
+            payment.status = (
+                "refunded"
+                if payment.refunded_amount >= float(payment.amount)
+                else "partially_refunded"
+            )
+    elif payload.status:
+        # A status-only update. Deliberately an elif: a resolution always wins,
+        # and it must not pre-set the status before the refund has succeeded.
+        dispute.status = payload.status
     if payload.resolution_note is not None:
         dispute.resolution_note = payload.resolution_note
 

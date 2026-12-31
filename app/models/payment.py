@@ -15,7 +15,11 @@ class Payment(Base):
     refunded_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     currency: Mapped[str] = mapped_column(String(8), default="ZAR")
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # pending|paid|refunded|partially_refunded|failed
-    method: Mapped[str] = mapped_column(String(32), default="stripe")  # stripe|ozow|m-pesa|manual|mock
+    # Only two rails exist: "stripe" and "ozow". Enforced by a CHECK constraint
+    # in the alembic migration as well as by the Pydantic Literal on CheckoutIn.
+    method: Mapped[str] = mapped_column(String(32), default="stripe")
+    #: Stripe PaymentIntent, captured by the webhook. Required to issue refunds.
+    stripe_payment_intent: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     reference: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

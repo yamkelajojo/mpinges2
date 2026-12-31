@@ -632,7 +632,7 @@ async def seed_database(db: AsyncSession, include_demo_users: bool = True) -> No
         await db.flush()
         db.add_all([
             OrderItem(order_id=o4.id, product_variant_id=v5.id, title_snapshot="Soli Sculptural Gold Chain", sku_snapshot=v5.sku, size_snapshot=v5.size, color_snapshot=v5.color_name, image_snapshot=v5.image, quantity=1, unit_price=980.00, line_total=980.00),
-            Payment(order_id=o4.id, amount=1075.00, status="pending", method="manual"),
+            Payment(order_id=o4.id, amount=1075.00, status="pending", method="stripe"),
         ])
 
         # Notifications for customer

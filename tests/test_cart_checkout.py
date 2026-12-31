@@ -1,5 +1,8 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.order import Order
 from tests.conftest import login_as
 
 
@@ -49,7 +52,9 @@ async def test_checkout_creates_pending_order_and_decrements_stock(client: Async
     data = co.json()
     assert data["status"] == "pending"
     assert data["total"] == 2780.0  # 1390 * 2, free shipping
-    assert data["mode"] == "manual"
+    # With Stripe unconfigured in a sandbox the order is left pending for the
+    # sandbox simulation; there is no "manual" payment rail any more.
+    assert data["mode"] == "sandbox"
 
     prod_after = (await client.get("/api/v1/products/bantu-raw-silk-camp-shirt")).json()
     variant_after = next(v for v in prod_after["variants"] if v["id"] == variant["id"])
@@ -128,3 +133,52 @@ async def test_cart_shipping_uses_storefront_settings(client: AsyncClient):
     assert cart["free_shipping_threshold"] == 1000.0
     assert cart["shipping"] == 50.0
     assert cart["total"] == 740.0
+
+
+@pytest.mark.asyncio
+async def test_checkout_rejects_an_unknown_pep_store(client: AsyncClient):
+    headers = await login_as(client, "customer@mpinge.test")
+    await client.post(
+        "/api/v1/cart/items",
+        json={"product_variant_id": 1, "quantity": 1},
+        headers=headers,
+    )
+    body = {"payment_method": "stripe", "pep_store_id": "pep-not-a-real-store"}
+    res = await client.post("/api/v1/checkout", json=body, headers=headers)
+    assert res.status_code == 422, res.text
+    assert "pep-not-a-real-store" in res.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_checkout_takes_the_pickup_name_from_the_store_list(
+    client: AsyncClient, db_session: AsyncSession
+):
+    from app.data.pep_stores import PEP_STORES
+
+    headers = await login_as(client, "customer@mpinge.test")
+
+    store = PEP_STORES[0]
+    await client.post(
+        "/api/v1/cart/items",
+        json={"product_variant_id": 1, "quantity": 1},
+        headers=headers,
+    )
+    body = {
+        "payment_method": "stripe",
+        "pep_store_id": store["id"],
+        # The client's own name and coordinates are ignored.
+        "pep_store_name": "Somewhere else entirely",
+        "pep_store_lat": 0.0,
+        "pep_store_lng": 0.0,
+    }
+    res = await client.post("/api/v1/checkout", json=body, headers=headers)
+    assert res.status_code == 200, res.text
+
+    order = await db_session.get(Order, res.json()["order_id"])
+    await db_session.refresh(order)
+    snapshot = order.shipping_snapshot or {}
+    assert snapshot["pep_store_id"] == store["id"]
+    assert snapshot["pep_store_name"] == store["name"]
+    assert snapshot["pep_store_lat"] == store["lat"]
+    # The pickup order must use a real adapter, not the placeholder.
+    assert order.delivery_adapter != "pep"

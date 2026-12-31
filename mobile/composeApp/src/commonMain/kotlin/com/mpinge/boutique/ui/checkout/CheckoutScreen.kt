@@ -48,11 +48,12 @@ import com.mpinge.boutique.util.openUrl
 
 private data class PaymentOption(val id: String, val label: String, val note: String)
 
+// Exactly two rails, matching the backend: card via Stripe, instant EFT via
+// Ozow. M-Pesa and the sandbox "pay in store" option are not rails and the
+// server rejects them.
 private val PaymentOptions = listOf(
     PaymentOption("stripe", "Card · Stripe", "Secure card payment in ZAR."),
     PaymentOption("ozow", "Instant EFT · Ozow", "Pay from your bank via Ozow."),
-    PaymentOption("m-pesa", "M-Pesa", "A payment instruction is shown after placing your order."),
-    PaymentOption("mock", "Pay in store (sandbox)", "Order is saved as pending for reconciliation."),
 )
 
 private const val ATELIER_LAT = -30.4167
@@ -197,7 +198,7 @@ fun CheckoutScreen(
                     }
                 }
 
-                OutlinedTextField(phone, { phone = it }, label = { Text("Phone (for payment / SMS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(phone, { phone = it }, label = { Text("Phone (for delivery updates)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(notes, { notes = it }, label = { Text("Order notes (optional)") }, modifier = Modifier.fillMaxWidth())
 
                 if (state is CheckoutState.Failure) {

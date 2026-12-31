@@ -9,6 +9,7 @@ import { LookbookPage } from './pages/Lookbook';
 import { WishlistPage } from './pages/Wishlist';
 import { CartPage } from './pages/Cart';
 import { CheckoutPage } from './pages/Checkout';
+import { OzowCheckoutPage } from './pages/OzowCheckout';
 import { LoginPage } from './pages/Login';
 import { RegisterPage } from './pages/Register';
 import { AccountOrdersPage } from './pages/AccountOrders';
@@ -46,6 +47,7 @@ export function App() {
           <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/checkout/ozow/:reference" element={<OzowCheckoutPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/account/orders" element={<AccountOrdersPage />} />

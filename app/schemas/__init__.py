@@ -1,9 +1,14 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from typing import Annotated
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 EmailField = Annotated[str, Field(min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+
+#: The complete payment surface. Anything else is rejected with 422 by
+#: FastAPI's validation layer, in every environment - there is no legacy
+#: acceptance path for removed methods.
+PaymentMethod = Literal["stripe", "ozow"]
 
 
 # --- Auth & User ---
@@ -221,9 +226,11 @@ class CheckoutIn(BaseModel):
     pep_store_address: str | None = None
     pep_store_lat: float | None = None
     pep_store_lng: float | None = None
-    # Checkout payment details (pickup-only model: no residential address)
-    payment_method: str | None = None   # stripe | ozow | m-pesa
-    phone: str | None = None            # customer phone for M-Pesa / SMS / WhatsApp
+    # Checkout payment details. Exactly two rails: "stripe" and "ozow".
+    # When omitted the server defaults to Stripe; it never defaults to a
+    # simulation.
+    payment_method: PaymentMethod | None = None
+    phone: str | None = None            # customer phone for SMS / WhatsApp
 
 
 # --- Delivery / Payment / Order ---
@@ -414,3 +421,19 @@ class UploadOut(BaseModel):
     filename: str
     size: int
     content_type: str
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=200)
+    confirm_password: str = Field(min_length=8, max_length=200)
+
+
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetCompleteIn(BaseModel):
+    token: str = Field(min_length=8, max_length=4096)
+    new_password: str = Field(min_length=8, max_length=200)
+    confirm_password: str = Field(min_length=8, max_length=200)

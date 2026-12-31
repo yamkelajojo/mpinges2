@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -10,6 +10,7 @@ from app.models.user import User
 from app.schemas import DeliveryOut, DisputeOut, OrderItemOut, OrderOut, PaymentOut
 from app.services.delivery import AdapterManager
 from app.services.maps import google_maps_url, osm_url
+from app.services.payments import RefundError, refund_payment
 from app.services.order_service import OrderService
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -94,6 +95,33 @@ async def list_orders(
     return [serialize_order(o) for o in orders]
 
 
+@router.get("/lookup", response_model=OrderOut)
+async def lookup_guest_order(
+    reference: str = Query(min_length=3, max_length=64, description="The order reference"),
+    email: str = Query(min_length=3, max_length=255, description="The email used at checkout"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Look up a guest order by its reference and the email it was placed with.
+
+    Guests have no account to sign in with, so the order reference plus the
+    email address is the shared secret: both are printed on the confirmation.
+    Both must match, and the lookup returns a single order or nothing.
+    """
+    stmt = (
+        _order_query()
+        .where(Order.order_number.ilike(reference.strip()))
+        .where(func.lower(Order.guest_email) == email.strip().lower())
+    )
+    res = await db.execute(stmt)
+    order = res.scalars().unique().first()
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No order found for that reference and email address.",
+        )
+    return serialize_order(order)
+
+
 @router.get("/{order_id}", response_model=OrderOut)
 async def get_order(
     order_id: int,
@@ -123,6 +151,19 @@ async def cancel_order(
         raise HTTPException(status_code=403, detail="Forbidden")
     if order.status not in ("pending", "paid"):
         raise HTTPException(status_code=400, detail="Only pending or paid orders can be cancelled.")
+
+    # A paid order means money moved, so cancellation has to give it back. The
+    # refund is attempted before any state changes: if Stripe refuses, the
+    # order stays exactly as it was and the caller is told why.
+    payment = order.payment
+    if order.status == "paid" and payment is not None:
+        try:
+            refunded = await refund_payment(payment)
+        except RefundError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        payment.refunded_amount = float(payment.refunded_amount or 0) + float(refunded)
+        payment.status = "refunded"
+
     order.status = "cancelled"
     if order.delivery:
         order.delivery.status = "cancelled"

@@ -44,7 +44,8 @@ export function CheckoutPage() {
   const [guestOrder, setGuestOrder] = useState<{ order_number: string; total: number; order_id: number } | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<'address' | 'pep_store'>('address');
   const [selectedPepStore, setSelectedPepStore] = useState<PepStore | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'stripe' | 'ozow' | 'm-pesa'>('stripe');
+  // Exactly two rails: card via Stripe, instant EFT via Ozow.
+  const [paymentMethod, setPaymentMethod] = useState<'stripe' | 'ozow'>('stripe');
 
   useEffect(() => {
     if (!user) return;
@@ -64,10 +65,6 @@ export function CheckoutPage() {
         delivery_adapter: deliveryMethod === 'pep_store' ? 'pep' : 'mock',
         payment_method: paymentMethod,
       };
-      if (paymentMethod === 'm-pesa') {
-        body.phone = user ? user.phone : guestPhone;
-      }
-
       if (deliveryMethod === 'pep_store' && selectedPepStore) {
         body.pep_store_id = selectedPepStore.id;
         body.pep_store_name = selectedPepStore.name;
@@ -107,8 +104,15 @@ export function CheckoutPage() {
       await fetchCart();
       showToast(`Order ${res.order_number} created`);
 
-      if (res.mode === 'stripe' && res.checkout_url.startsWith('http')) {
-        window.location.href = res.checkout_url;
+      // Both rails hand back a URL the buyer must be sent to: Stripe's hosted
+      // Checkout, or the Ozow (simulated) redirect page.
+      const isHosted = res.mode === 'stripe' || res.mode.startsWith('ozow');
+      if (isHosted && res.checkout_url) {
+        if (res.checkout_url.startsWith('http')) {
+          window.location.href = res.checkout_url;
+        } else {
+          navigate(res.checkout_url);
+        }
         return;
       }
       if (user) {
@@ -132,9 +136,9 @@ export function CheckoutPage() {
             <h1 className="mp-section-title">Thank you for your order</h1>
             <Banner tone="success" title={`Reference ${guestOrder.order_number}`}>
               <p>
-                Your pending order of {formatZAR(guestOrder.total)} has been recorded. Because live Stripe keys are not
-                configured in this sandbox, our atelier can reconcile your payment manually — or sign in/register to
-                track your parcel and chat with our concierge.
+                Your pending order of {formatZAR(guestOrder.total)} has been recorded. Keep your order reference
+                {' '}<strong>{guestOrder.order_number}</strong> — you can track it with the email address you entered,
+                or sign in to follow it in your account.
               </p>
             </Banner>
             <InlineStack gap="300">
@@ -376,7 +380,6 @@ export function CheckoutPage() {
                       {([
                         { key: 'stripe', label: 'Card (Stripe)' },
                         { key: 'ozow', label: 'Ozow Instant EFT' },
-                        { key: 'm-pesa', label: 'M-Pesa' },
                       ] as const).map((pm) => (
                         <button
                           key={pm.key}
@@ -407,7 +410,8 @@ export function CheckoutPage() {
                     Place Order &amp; Pay {formatZAR(cart.total)}
                   </Button>
                   <Text as="p" variant="bodyXs" tone="subdued">
-                    Pay by card via Stripe, instant EFT via Ozow, or M-Pesa. PEP PAXI pickup only.
+                    Pay by card via Stripe, or instant EFT via Ozow. Delivery to your
+                    address or collection from a PEP PAXI point.
                   </Text>
                   <a
                     href="https://wa.me/27785709290"
