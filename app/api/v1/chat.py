@@ -115,13 +115,22 @@ async def send_chat_message(
 
 @router.websocket("/ws/orders/{order_id}/chat")
 async def order_chat_ws(websocket: WebSocket, order_id: int):
-    """Authenticate the chat socket from the HttpOnly cookie only.
+    """Authenticate the chat socket from the HttpOnly cookie or a Bearer header.
 
-    A token in the query string is a leak: it ends up in proxy access logs,
-    browser history and any Referer header. The cookie is sent automatically by
-    the browser and is not readable by script.
+    Browsers authenticate from the cookie: it is sent automatically and is not
+    readable by script. Native apps have no cookie jar, so they send the token
+    in the Authorization header instead — header transport is not logged the way
+    a query string is.
+
+    The query string is deliberately accepted by neither. A token there ends up
+    in proxy access logs, browser history and any Referer header, which is why
+    the mobile client was moved off ``?token=`` in P3.2.
     """
     token = websocket.cookies.get(AUTH_COOKIE)
+    if not token:
+        auth_header = websocket.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
     if not token:
         await websocket.close(code=4401)
         return
