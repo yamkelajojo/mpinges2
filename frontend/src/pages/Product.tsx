@@ -10,7 +10,7 @@ import { useWishlistStore } from '../store/wishlist';
 import { VariantPicker } from '../components/VariantPicker';
 import { ProductCard } from '../components/ProductCard';
 import { AnimatedValue } from '../components/AnimatedValue';
-import type { Product, ProductVariant } from '../types';
+import type { Product, ProductListOut, ProductVariant } from '../types';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -42,10 +42,10 @@ export function ProductPage() {
         const firstInStock = p.variants.find((v) => v.stock > 0) || p.variants[0] || null;
         setSelected(firstInStock);
         setActiveImg(p.images?.[0] || firstInStock?.image || '/images/prod-silk-dress.jpg');
-        return api.get<Product[]>(`/products?category=${p.category}`);
+        return api.get<ProductListOut>(`/products?category=${p.category}&page_size=8`);
       })
-      .then((list) => {
-        if (!cancelled && list) setRelated(list.filter((r) => r.slug !== slug).slice(0, 4));
+      .then((page) => {
+        if (!cancelled && page) setRelated(page.items.filter((r) => r.slug !== slug).slice(0, 4));
       })
       .catch(() => {
         if (!cancelled) {

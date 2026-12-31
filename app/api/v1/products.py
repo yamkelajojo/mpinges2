@@ -1,16 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.models.product import Product, ProductVariant
-from app.schemas import ProductOut
+from app.schemas import ProductListOut, ProductOut
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 
-@router.get("", response_model=list[ProductOut])
+@router.get("", response_model=ProductListOut)
 async def list_products(
     category: str | None = Query(default=None),
     subcategory: str | None = Query(default=None),
@@ -22,6 +22,8 @@ async def list_products(
     min_price: float | None = Query(default=None, ge=0),
     max_price: float | None = Query(default=None, ge=0),
     sort: str = Query(default="featured"),
+    page: int = Query(default=1, ge=1, description="1-based page number"),
+    page_size: int = Query(default=24, ge=1, le=100, description="Items per page"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = (
@@ -71,9 +73,24 @@ async def list_products(
     else:
         stmt = stmt.order_by(Product.is_featured.desc(), Product.id.asc())
 
-    res = await db.execute(stmt)
+    # Count the same rows before slicing, so the client can render "page 2 of N"
+    # without fetching the whole catalog. The filters are reused rather than
+    # re-derived, so the total cannot drift from the page.
+    count_stmt = select(func.count(func.distinct(Product.id))).select_from(Product)
+    if stmt.whereclause is not None:
+        count_stmt = count_stmt.where(stmt.whereclause)
+    total = (await db.execute(count_stmt)).scalar() or 0
+
+    res = await db.execute(stmt.offset((page - 1) * page_size).limit(page_size))
     products = res.scalars().unique().all()
-    return [ProductOut.model_validate(p) for p in products]
+
+    return ProductListOut(
+        items=[ProductOut.model_validate(p) for p in products],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=max(1, (total + page_size - 1) // page_size),
+    )
 
 
 @router.get("/meta/facets")

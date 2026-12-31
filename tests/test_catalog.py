@@ -5,20 +5,23 @@ from tests.conftest import login_as
 
 @pytest.mark.asyncio
 async def test_list_and_filter_products(client: AsyncClient):
+    # The list endpoint is paginated: a page envelope with items/total/page.
     all_res = await client.get("/api/v1/products")
     assert all_res.status_code == 200
-    products = all_res.json()
-    assert len(products) >= 14
+    data = all_res.json()
+    assert data["total"] >= 14
+    assert len(data["items"]) >= 14  # the default page size covers the catalog
+    products = data["items"]
 
-    women = (await client.get("/api/v1/products?category=women")).json()
+    women = (await client.get("/api/v1/products?category=women")).json()["items"]
     assert all(p["category"] == "women" for p in women)
 
-    by_size = (await client.get("/api/v1/products?size=XS")).json()
+    by_size = (await client.get("/api/v1/products?size=XS")).json()["items"]
     assert len(by_size) > 0
     for p in by_size:
         assert any(v["size"] == "XS" for v in p["variants"])
 
-    by_color = (await client.get("/api/v1/products?color=Dusty%20Rose")).json()
+    by_color = (await client.get("/api/v1/products?color=Dusty%20Rose")).json()["items"]
     assert len(by_color) >= 1
 
 

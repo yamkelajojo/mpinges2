@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, Integer, ForeignKey, DateTime
+from sqlalchemy import String, Integer, ForeignKey, DateTime, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, utcnow
@@ -30,3 +30,11 @@ class CartItem(Base):
 
     cart = relationship("Cart", back_populates="items")
     variant = relationship("ProductVariant")
+
+    __table_args__ = (
+        # One row per variant per cart. Without this, two tabs adding the same
+        # item at once insert two rows and the cart double-counts the line. A
+        # unique index rather than a table constraint: SQLite cannot add a
+        # constraint to an existing table, and an index enforces the same rule.
+        Index("uq_cart_items_cart_variant", "cart_id", "product_variant_id", unique=True),
+    )

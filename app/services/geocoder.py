@@ -36,8 +36,19 @@ SA_LOCATIONS: dict[str, tuple[float, float]] = {
 }
 
 
-def geocode_address(city: str | None = None, state: str | None = None, line1: str | None = None) -> tuple[float, float]:
-    """Return (lat, lng) for a South African address, defaulting to the Mthwalume atelier."""
+#: The atelier's own coordinates. Only used as the *origin* of a delivery, never
+#: as a guess for a customer's address.
+ATELIER_COORDS: tuple[float, float] = (-30.4167, 30.6667)
+
+
+def lookup_location(
+    city: str | None = None, state: str | None = None, line1: str | None = None
+) -> tuple[float, float] | None:
+    """Return (lat, lng) for a recognised South African place, else None.
+
+    A substring match is used on the raw text, so "12 Long Street, Cape Town"
+    resolves through "cape town" even though the line is not exactly a city name.
+    """
     for candidate in (line1, city, state):
         if not candidate:
             continue
@@ -47,5 +58,21 @@ def geocode_address(city: str | None = None, state: str | None = None, line1: st
         for key, coords in SA_LOCATIONS.items():
             if key in low:
                 return coords
-    # Default: Mthwalume, KwaZulu-Natal (Mpinge's atelier)
-    return (-30.4167, 30.6667)
+    return None
+
+
+def geocode_address(
+    city: str | None = None, state: str | None = None, line1: str | None = None
+) -> tuple[float, float]:
+    """Return (lat, lng) for an address.
+
+    An address this table does not recognise returns ``(0.0, 0.0)`` rather than
+    the atelier's coordinates. Silently placing an unrecognised address in
+    Mthwalume made every delivery look like a short local hop and produced
+    confident, wrong distances; a caller that has no position must be able to
+    say so. Use ``lookup_location`` when a None is more convenient.
+    """
+    found = lookup_location(city=city, state=state, line1=line1)
+    if found is not None:
+        return found
+    return (0.0, 0.0)

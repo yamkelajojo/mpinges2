@@ -4,7 +4,7 @@ import { ArrowRight, Truck, Lock, Feather, Shield, Compass } from 'react-feather
 import { api } from '../lib/api';
 import { ProductCard } from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
-import type { Product } from '../types';
+import type { Product, ProductListOut } from '../types';
 
 export function HomePage() {
   const [featured, setFeatured] = useState<Product[]>([]);
@@ -12,8 +12,8 @@ export function HomePage() {
 
   useEffect(() => {
     api
-      .get<Product[]>('/products?featured=true')
-      .then((list) => setFeatured(list.slice(0, 8)))
+      .get<ProductListOut>('/products?featured=true&page_size=8')
+      .then((page) => setFeatured(page.items))
       .catch(() => setFeatured([]))
       .finally(() => setLoading(false));
   }, []);

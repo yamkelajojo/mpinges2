@@ -393,6 +393,12 @@ async def list_chat_threads(
 _PIL_FORMATS = {"JPEG": (".jpg", "image/jpeg"), "PNG": (".png", "image/png"), "WEBP": (".webp", "image/webp"), "GIF": (".gif", "image/gif")}
 
 
+#: Upload bounds. A 12 MP ceiling keeps a single image from dominating memory
+#: during the palette and colour analysis; 400px keeps a product photo usable.
+MAX_UPLOAD_PIXELS = 12_000_000
+MIN_UPLOAD_PIXELS = 400
+
+
 def _sanitize_image(data: bytes) -> tuple[bytes, str, str]:
     """Re-encode through PIL: validates the image, sniffs the real format and
     strips EXIF/GPS and any embedded payload. Returns (bytes, ext, mime)."""
@@ -402,6 +408,23 @@ def _sanitize_image(data: bytes) -> tuple[bytes, str, str]:
             probe.verify()
         with Image.open(io.BytesIO(data)) as img:
             img.seek(0)
+            width, height = img.size
+            if width * height > MAX_UPLOAD_PIXELS:
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        f"Images must be under {MAX_UPLOAD_PIXELS // 1_000_000} megapixels "
+                        f"(this one is {width}x{height})."
+                    ),
+                )
+            if width < MIN_UPLOAD_PIXELS or height < MIN_UPLOAD_PIXELS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"Images must be at least {MIN_UPLOAD_PIXELS}px on the short side "
+                        f"(this one is {width}x{height})."
+                    ),
+                )
             if fmt == "GIF":
                 out = img.convert("RGBA")
                 buf = io.BytesIO()
@@ -418,6 +441,8 @@ def _sanitize_image(data: bytes) -> tuple[bytes, str, str]:
                 out = img.convert("RGB")
                 buf = io.BytesIO()
                 out.save(buf, format="JPEG", quality=90)
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(status_code=422, detail="That file is not a valid image.")
     if fmt not in _PIL_FORMATS:
@@ -427,11 +452,33 @@ def _sanitize_image(data: bytes) -> tuple[bytes, str, str]:
 
 
 async def _read_image_upload(file: UploadFile) -> tuple[bytes, str, str]:
-    data = await file.read()
+    """Read an upload in bounded chunks.
+
+    `await file.read()` pulls the whole body into memory before the size check,
+    so a multi-gigabyte POST is buffered first and rejected afterwards. Reading
+    in chunks stops at the limit instead, and never holds more than the limit
+    plus one chunk.
+    """
+    limit = settings.MAX_UPLOAD_MB * 1024 * 1024
+    chunk_size = 256 * 1024
+    chunks: list[bytes] = []
+    total = 0
+
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Images must be under {settings.MAX_UPLOAD_MB} MB.",
+            )
+        chunks.append(chunk)
+
+    data = b"".join(chunks)
     if not data:
         raise HTTPException(status_code=422, detail="The uploaded file is empty.")
-    if len(data) > settings.MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(status_code=413, detail=f"Images must be under {settings.MAX_UPLOAD_MB} MB.")
     return _sanitize_image(data)
 
 
@@ -532,6 +579,23 @@ async def admin_list_catalog(
     return [ProductOut.model_validate(p) for p in res.scalars().unique().all()]
 
 
+async def _unique_slug(db: AsyncSession, base: str) -> str:
+    """Return a slug that is free, appending -2, -3, ... until it is.
+
+    Deterministic: the same title yields the same slug on the same database, so
+    a retry after a failure lands on the same row instead of creating a second
+    product with a random suffix. The previous version used a timestamp modulo
+    10000, which is not stable and collides again within the same second.
+    """
+    candidate = base or "product"
+    suffix = 1
+    while True:
+        res = await db.execute(select(Product.id).where(Product.slug == candidate).limit(1))
+        if res.scalar_one_or_none() is None:
+            return candidate
+        suffix += 1
+        candidate = f"{base}-{suffix}"
+
 @router.post("/catalog", response_model=ProductOut, status_code=201)
 async def admin_create_product(
     payload: ProductIn,
@@ -539,9 +603,7 @@ async def admin_create_product(
     db: AsyncSession = Depends(get_db),
 ):
     slug = payload.slug or _slugify(payload.title)
-    exists = await db.execute(select(Product).where(Product.slug == slug))
-    if exists.scalar_one_or_none():
-        slug = f"{slug}-{int(datetime.now(timezone.utc).timestamp()) % 10000}"
+    slug = await _unique_slug(db, slug)
     product = Product(
         title=payload.title.strip(),
         slug=slug,

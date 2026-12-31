@@ -7,7 +7,7 @@ import { ProductCard } from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ProductCardSkeleton';
 import { AnimatedValue } from '../components/AnimatedValue';
 import { transitionLayout } from '../lib/motion';
-import type { Product } from '../types';
+import type { Product, ProductListOut } from '../types';
 
 interface Facets {
   categories: { name: string; count: number }[];
@@ -48,6 +48,9 @@ export function ShopPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [facets, setFacets] = useState<Facets | null>(null);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
   const [showFilters, setShowFilters] = useState(() =>
     typeof window === 'undefined' ? true : window.matchMedia('(min-width: 981px)').matches,
   );
@@ -104,10 +107,16 @@ export function ShopPage() {
     if (season) qs.set('season', season);
     if (search) qs.set('search', search);
     if (sort) qs.set('sort', sort);
+    qs.set('page', String(page));
+    qs.set('page_size', '24');
     api
-      .get<Product[]>(`/products?${qs.toString()}`)
-      .then((list) => {
-        if (!cancelled) setProducts(list);
+      .get<ProductListOut>(`/products?${qs.toString()}`)
+      .then((data) => {
+        if (!cancelled) {
+          setProducts(data.items);
+          setTotal(data.total);
+          setPages(data.pages);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -353,6 +362,26 @@ export function ShopPage() {
                     <ProductCard key={p.id} product={p} />
                   ))}
                 </div>
+              )}
+
+              {pages > 1 && (
+                <InlineStack gap="300" align="center" blockAlign="center">
+                  <Button
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Text as="p" variant="bodySm" tone="subdued">
+                    Page {page} of {pages} · {total} pieces
+                  </Text>
+                  <Button
+                    disabled={page >= pages}
+                    onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </InlineStack>
               )}
             </div>
           </div>

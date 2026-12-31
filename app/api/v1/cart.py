@@ -1,6 +1,7 @@
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -46,7 +47,13 @@ async def resolve_cart(
     if not cart and create:
         cart = Cart(user_id=user.id if user else None, session_id=None if user else session_id)
         db.add(cart)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Two requests raced to create the cart for this session. Adopt the
+            # one that committed rather than failing the request.
+            await db.rollback()
+            return await resolve_cart(db, user, session_id, create=False)
         res = await db.execute(
             select(Cart)
             .options(selectinload(Cart.items).selectinload(CartItem.variant).selectinload(ProductVariant.product))
@@ -145,7 +152,24 @@ async def add_cart_item(
         existing.quantity = new_qty
     else:
         db.add(CartItem(cart_id=cart.id, product_variant_id=variant.id, quantity=payload.quantity))
-    await db.commit()
+
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A concurrent request added the same variant between the check above
+        # and this insert (two tabs, a double tap). The unique constraint is the
+        # authority: merge into the row that won instead of returning a 500.
+        await db.rollback()
+        await db.refresh(variant)
+        cart = await resolve_cart(db, user, sid, create=False)
+        existing = next((i for i in cart.items if i.product_variant_id == variant.id), None)
+        if existing is None:
+            raise HTTPException(status_code=409, detail="Could not update your bag; please retry.")
+        merged = existing.quantity + payload.quantity
+        if merged > variant.stock:
+            raise HTTPException(status_code=422, detail=f"Only {variant.stock} available in stock.")
+        existing.quantity = merged
+        await db.commit()
 
     cart = await resolve_cart(db, user, sid, create=False)
     return await serialize_cart(cart, db)

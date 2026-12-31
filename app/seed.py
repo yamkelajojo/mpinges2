@@ -361,45 +361,66 @@ CATALOG = [
 ]
 
 
+#: Product fields the seed owns. Editing the catalog changes these on an
+#: existing database; anything a human set in the admin UI (status) is left alone.
+_SEEDED_PRODUCT_FIELDS = (
+    "title",
+    "category",
+    "subcategory",
+    "base_price",
+    "images",
+    "material",
+    "brand",
+    "season",
+    "rating_rate",
+    "rating_count",
+    "is_featured",
+    "description",
+    "editorial_note",
+    "care_instructions",
+)
+
+
 async def _seed_catalog(db: AsyncSession) -> None:
-    """Idempotently seed products and variants (no users, orders or chat)."""
+    """Seed the catalog, and update rows that already exist.
+
+    Idempotent and convergent: running it twice changes nothing, and changing the
+    catalog in code updates an existing database instead of being ignored. The
+    previous version only inserted, so a catalog edit never reached an
+    already-seeded database.
+    """
     for item in CATALOG:
         pres = await db.execute(select(Product).where(Product.slug == item["slug"]))
         prod = pres.scalar_one_or_none()
-        if not prod:
-            prod = Product(
-                title=item["title"],
-                slug=item["slug"],
-                category=item["category"],
-                subcategory=item["subcategory"],
-                base_price=item["base_price"],
-                images=item["images"],
-                material=item["material"],
-                brand=item["brand"],
-                season=item["season"],
-                rating_rate=item["rating_rate"],
-                rating_count=item["rating_count"],
-                is_featured=item["is_featured"],
-                description=item["description"],
-                editorial_note=item["editorial_note"],
-                care_instructions=item["care_instructions"],
-                status="active",
-            )
+        if prod is None:
+            prod = Product(slug=item["slug"], status="active")
             db.add(prod)
+
+        for field in _SEEDED_PRODUCT_FIELDS:
+            setattr(prod, field, item[field])
+        await db.flush()
+
+        existing_variants = {
+            v.sku: v
+            for v in (
+                await db.execute(select(ProductVariant).where(ProductVariant.product_id == prod.id))
+            ).scalars().all()
+        }
+        for sku, size, color_name, color_hex, price, stock in item["variants"]:
+            variant = existing_variants.get(sku)
+            if variant is None:
+                variant = ProductVariant(product_id=prod.id, sku=sku)
+                db.add(variant)
+            variant.size = size
+            variant.color_name = color_name
+            variant.color_hex = color_hex
+            variant.price = price
+            # Stock is the one field an operator may have adjusted, so it is
+            # only written for a variant the seed is creating.
+            if variant.stock is None:
+                variant.stock = stock
+            variant.image = item["images"][0]
             await db.flush()
-            for sku, size, color_name, color_hex, price, stock in item["variants"]:
-                v = ProductVariant(
-                    product_id=prod.id,
-                    sku=sku,
-                    size=size,
-                    color_name=color_name,
-                    color_hex=color_hex,
-                    price=price,
-                    stock=stock,
-                    image=item["images"][0],
-                )
-                db.add(v)
-                await db.flush()
     await db.commit()
 
 

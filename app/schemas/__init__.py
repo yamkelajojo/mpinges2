@@ -437,3 +437,18 @@ class PasswordResetCompleteIn(BaseModel):
     token: str = Field(min_length=8, max_length=4096)
     new_password: str = Field(min_length=8, max_length=200)
     confirm_password: str = Field(min_length=8, max_length=200)
+
+
+class ProductListOut(BaseModel):
+    """A page of products.
+
+    The list endpoint used to return a bare array of every active product; a
+    client that only wanted the first screen still downloaded the whole
+    catalog, and the wishlist did exactly that.
+    """
+
+    items: list[ProductOut]
+    total: int
+    page: int
+    page_size: int
+    pages: int

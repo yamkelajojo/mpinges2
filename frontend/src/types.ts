@@ -288,3 +288,12 @@ export interface PepStoreRoute {
   loading: boolean;
   error: string | null;
 }
+
+/** A page of products from GET /products. */
+export interface ProductListOut {
+  items: Product[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}

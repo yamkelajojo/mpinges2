@@ -13,11 +13,30 @@ export function WishlistPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get<Product[]>('/products')
-      .then((all) => setProducts(all.filter((p) => slugs.includes(p.slug))))
-      .catch(() => setProducts([]))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    setLoading(true);
+
+    // Fetch the saved pieces by slug rather than downloading the whole catalog
+    // and filtering it client-side. A wishlist is a handful of items; the
+    // catalog is not.
+    Promise.allSettled(slugs.map((slug) => api.get<Product>(`/products/${encodeURIComponent(slug)}`)))
+      .then((results) => {
+        if (cancelled) return;
+        const found = results
+          .filter((r): r is PromiseFulfilledResult<Product> => r.status === 'fulfilled')
+          .map((r) => r.value);
+        setProducts(found);
+      })
+      .catch(() => {
+        if (!cancelled) setProducts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [slugs]);
 
   return (

@@ -15,7 +15,7 @@ from app.services.color_detection import (
 from tests.conftest import login_as
 
 
-def _png_bytes(color=(160, 60, 90), size=(96, 96)) -> bytes:
+def _png_bytes(color=(160, 60, 90), size=(800, 1000)) -> bytes:
     img = Image.new("RGB", size, (250, 250, 248))
     draw = ImageDraw.Draw(img)
     draw.rectangle([size[0] // 3, size[1] // 6, size[0] * 2 // 3, size[1] * 5 // 6], fill=color)
@@ -99,7 +99,7 @@ async def test_upload_sanitizes_image_and_strips_metadata(client: AsyncClient, m
     exif = Image.Exif()
     exif[0x0110] = "SecretPhoneModel"  # Make tag
     exif[0x8825] = {2: (1.0, 2.0, 3.0)}  # GPS IFD
-    img = Image.new("RGB", (48, 48), (200, 80, 120))
+    img = Image.new("RGB", (800, 1000), (200, 80, 120))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", exif=exif)
 
