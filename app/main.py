@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1 import (
     addresses,
@@ -20,32 +21,12 @@ from app.api.v1 import (
     products,
     webhooks,
 )
-from app.config import settings
-from app.database import AsyncSessionLocal, Base, engine
+from app.config import PAYMENT_METHODS, settings
+from app.database import AsyncSessionLocal, Base, engine, get_db
 from app.models.setting import StoreSetting
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
-
-
-async def _ensure_lightweight_columns(conn):
-    """Add new nullable columns to existing SQLite tables (create_all won't)."""
-    from sqlalchemy import text
-
-    additions = {
-        "payments": {
-            "reference": "VARCHAR(120)",
-            "phone": "VARCHAR(32)",
-        },
-    }
-    for table, columns in additions.items():
-        existing = await conn.execute(text(f"PRAGMA table_info({table})"))
-        have = {row[1] for row in existing.fetchall()}
-        if not have:
-            continue
-        for name, ddl in columns.items():
-            if name not in have:
-                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
 @asynccontextmanager
@@ -53,37 +34,84 @@ async def lifespan(app: FastAPI):
     # Ensure schema exists & seed idempotently on startup when not running pytest.
     # Demo users (known password) are only seeded in local dev, never production/staging.
     if settings.APP_ENV != "test":
+        # create_all only makes the schema for a fresh database. Existing
+        # databases are upgraded by alembic, which owns the DDL; patching
+        # columns at boot hides a missing migration and silently diverges from
+        # the models.
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-            await _ensure_lightweight_columns(conn)
         from app.seed import seed_database
         async with AsyncSessionLocal() as db:
             await seed_database(db, include_demo_users=settings.APP_ENV == "local")
     yield
 
 
+# The interactive docs are a local development convenience. In production they
+# enumerate every route and every request model, which is a map of the attack
+# surface; they are only mounted outside production environments.
+_DOCS_ENABLED = settings.APP_ENV in ("local", "test")
+
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
     description="Mpinge's Fashion Boutique — Python 3.12 FastAPI + SQLAlchemy 2.0 async backend.",
     lifespan=lifespan,
+    docs_url="/docs" if _DOCS_ENABLED else None,
+    redoc_url="/redoc" if _DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if _DOCS_ENABLED else None,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+# Origins are explicit; `*` with credentials is rejected by browsers anyway.
+_ALLOWED_ORIGINS = [settings.APP_URL] if settings.APP_URL else []
+if settings.APP_ENV in ("local", "test"):
+    _ALLOWED_ORIGINS += [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5175",
         "http://127.0.0.1:5175",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
-        settings.APP_URL,
-    ],
+    ]
+_ALLOWED_ORIGINS = list(dict.fromkeys(o.rstrip("/") for o in _ALLOWED_ORIGINS if o))
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Baseline headers for every response.
+
+    The storefront is served from the same origin as the API, so the policies
+    are written against that: scripts and styles come from self, map tiles are
+    fetched from OpenStreetMap, and no third-party script host is allowed.
+    """
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; "
+        "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
+        "connect-src 'self' https://api.open-meteo.com https://*.tile.openstreetmap.org; "
+        "font-src 'self' data:; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'; "
+        "frame-ancestors 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'",
+    )
+    if settings.is_production:
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload"
+        )
+    return response
 
 
 @app.get("/api/health")
@@ -92,20 +120,27 @@ async def health():
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT 1"))
         return {"ok": True, "backend": "python-fastapi", "app": settings.APP_NAME}
-    except Exception as exc:
-        return JSONResponse(status_code=500, content={"ok": False, "error": str(exc)})
+    except Exception:
+        # Never echo the exception: it can carry connection strings, table names
+        # and driver internals to anyone who can reach the health endpoint.
+        return JSONResponse(status_code=500, content={"ok": False, "error": "database unavailable"})
 
 
 @app.get("/api/v1/storefront/config")
-async def storefront_config():
+async def storefront_config(db: AsyncSession = Depends(get_db)):
     from sqlalchemy import select
     from app.api.v1.admin import DEFAULT_SETTINGS
-    async with AsyncSessionLocal() as db:
-        res = await db.execute(select(StoreSetting))
-        stored = {s.key: s.value for s in res.scalars().all()}
+    res = await db.execute(select(StoreSetting))
+    stored = {s.key: s.value for s in res.scalars().all()}
     return {
         "settings": {**DEFAULT_SETTINGS, **stored},
-        "stripe_enabled": bool(settings.STRIPE_SECRET),
+        "stripe_enabled": settings.stripe_enabled,
+        "ozow_configured": settings.ozow_configured,
+        # The storefront needs these to decide what it may render: the sandbox
+        # payment button, and whether the Ozow redirect is a simulation.
+        "sandbox_payments": settings.is_sandbox and not settings.STRIPE_SECRET,
+        "ozow_simulated": settings.is_sandbox and not settings.ozow_configured,
+        "payment_methods": list(PAYMENT_METHODS),
         "delivery_adapter": settings.DELIVERY_ADAPTER,
     }
 

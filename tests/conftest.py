@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.config import settings
-from app.database import get_db
+from app.database import enable_sqlite_foreign_keys, get_db
 from app.main import app
 from app.models import Base
 from app.seed import seed_database
@@ -30,6 +30,10 @@ async def db_session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    # Same pragma the application engine gets, so integrity rules match.
+    from sqlalchemy import event
+
+    event.listen(test_engine.sync_engine, "connect", enable_sqlite_foreign_keys)
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

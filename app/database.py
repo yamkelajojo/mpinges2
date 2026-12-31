@@ -11,6 +11,17 @@ from app.config import settings
 from app.models.base import Base
 
 
+def enable_sqlite_foreign_keys(dbapi_connection, _record) -> None:
+    """Enforce foreign keys on SQLite (they are off by default).
+
+    Registered by build_engine for SQLite URLs only: PRAGMA is SQLite syntax,
+    and PostgreSQL/MySQL enforce foreign keys natively.
+    """
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
 def build_engine(url: str | None = None) -> AsyncEngine:
     db_url = url or settings.async_database_url
     kwargs: dict = {"echo": False, "future": True}
@@ -26,7 +37,12 @@ def build_engine(url: str | None = None) -> AsyncEngine:
             del kwargs["poolclass"]
             kwargs["pool_size"] = 5
             kwargs["max_overflow"] = 10
-    return create_async_engine(db_url, **kwargs)
+    engine = create_async_engine(db_url, **kwargs)
+    if db_url.startswith("sqlite"):
+        from sqlalchemy import event
+
+        event.listen(engine.sync_engine, "connect", enable_sqlite_foreign_keys)
+    return engine
 
 
 engine: AsyncEngine = build_engine()

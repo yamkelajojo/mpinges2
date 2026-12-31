@@ -95,12 +95,60 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The release API base URL comes from the build, not from a placeholder
+    // committed here: -PMPINGE_API_BASE_URL=https://api.example.com/api/v1 or
+    // MPINGE_API_BASE_URL in gradle.properties. It fails the build when unset
+    // rather than silently pointing a release at the example host.
+    val releaseApiBaseUrl: String = (project.findProperty("MPINGE_API_BASE_URL") as String?)
+        ?: System.getenv("MPINGE_API_BASE_URL")
+        ?: ""
+
+    // Release signing, also from the build. Credentials live in the keystore
+    // referenced here; nothing secret is committed to the repository.
+    val keystorePath: String = (project.findProperty("MPINGE_KEYSTORE") as String?)
+        ?: System.getenv("MPINGE_KEYSTORE")
+        ?: ""
+    val keystorePassword: String = (project.findProperty("MPINGE_KEYSTORE_PASSWORD") as String?)
+        ?: System.getenv("MPINGE_KEYSTORE_PASSWORD")
+        ?: ""
+    val keyAlias: String = (project.findProperty("MPINGE_KEY_ALIAS") as String?)
+        ?: System.getenv("MPINGE_KEY_ALIAS")
+        ?: ""
+    val keyPassword: String = (project.findProperty("MPINGE_KEY_PASSWORD") as String?)
+        ?: System.getenv("MPINGE_KEY_PASSWORD")
+        ?: ""
+
+    signingConfigs {
+        if (keystorePath.isNotBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                keyPassword = keyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/api/v1\"")
         }
         release {
-            buildConfigField("String", "API_BASE_URL", "\"https://api.mpinge.example/api/v1\"")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+            if (releaseApiBaseUrl.isBlank()) {
+                throw GradleException(
+                    "MPINGE_API_BASE_URL must be set to build a release. Pass " +
+                        "-PMPINGE_API_BASE_URL=https://your.api/api/v1 or set the " +
+                        "MPINGE_API_BASE_URL environment variable."
+                )
+            }
+            buildConfigField("String", "API_BASE_URL", "\"${releaseApiBaseUrl}\"")
         }
     }
 
