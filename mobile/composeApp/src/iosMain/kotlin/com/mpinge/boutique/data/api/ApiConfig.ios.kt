@@ -5,20 +5,24 @@ import platform.Foundation.NSBundle
 /**
  * iOS API base URL.
  *
- * `localhost:8000` is unreachable from a phone or a simulator pointing at the
- * host machine in a different namespace, so the URL is read from the app's
- * Info.plist (`MpingeApiBaseUrl`) at runtime and falls back to the loopback
- * address only for local development on the simulator.
+ * `localhost:8000` is unreachable from a physical device, so the URL is read
+ * from the app's Info.plist (`MpingeApiBaseUrl`) at runtime and falls back to
+ * loopback only for local development on the simulator.
  *
- * The release build injects `MpingeApiBaseUrl` in Info.plist; it is not a
- * hardcoded placeholder that would ship to users.
+ * This must remain an `actual object`: commonMain declares
+ * `expect object ApiConfig { val baseUrl }` and callers use `ApiConfig.baseUrl`
+ * (di/AppModule.kt, data/api/MpingeApi.kt, data/api/ImageUrls.kt). A top-level
+ * `actual val` does not satisfy that contract and breaks the iOS targets
+ * (iosX64, iosArm64, iosSimulatorArm64).
  */
-actual val baseUrl: String
-    get() {
-        val configured = NSBundle.mainBundle
-            .objectForInfoDictionaryKey("MpingeApiBaseUrl") as? String
-        if (!configured.isNullOrBlank()) {
-            return configured
+actual object ApiConfig {
+    actual val baseUrl: String
+        get() {
+            val configured = NSBundle.mainBundle
+                .objectForInfoDictionaryKey("MpingeApiBaseUrl") as? String
+            if (!configured.isNullOrBlank()) {
+                return configured
+            }
+            return "http://localhost:8000/api/v1"
         }
-        return "http://localhost:8000/api/v1"
-    }
+}
