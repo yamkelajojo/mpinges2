@@ -33,3 +33,10 @@ mobile/.kotlin/
 # Build logs
 build-out.log
 *.log
+
+# Native build artefacts (see tools/build_native.sh)
+csrc/**/*.so
+*.egg-info/
+
+# TypeScript incremental build info
+frontend/*.tsbuildinfo

@@ -1,8 +1,12 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "mpinges-fashion-boutique"
 version = "1.0.0"
 description = "Mpinge's Fashion Boutique — FastAPI + SQLAlchemy 2.0 async backend"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
@@ -16,6 +20,9 @@ dependencies = [
     "bcrypt==4.0.1",
     "stripe>=10.0.0",
     "cryptography>=43.0.0",
+    # Image uploads + colour analysis (app/api/v1/admin.py, color_detection).
+    "Pillow>=10.0.0",
+    "numpy>=1.26",
     "httpx>=0.27.0",
     "python-multipart>=0.0.12",
     "email-validator>=2.2.0",
@@ -30,6 +37,29 @@ dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
 ]
+# Street-level routing. Optional: app/services/routing.py degrades to a
+# straight-line haversine route when these are absent.
+routing = [
+    "networkx>=3.0",
+    "osmnx>=1.9",
+]
+# Colour intelligence / OCR / fraud scoring / semantic search. Optional and
+# currently unwired: these modules are kept in the tree (and their tests) but
+# are not imported by the application, so the core install stays lean.
+extras = [
+    "scikit-learn>=1.4",
+    "numpy>=1.26",
+    "imagehash>=4.3",
+    "zstandard>=0.22",
+    "pytesseract>=0.3.10",
+    "sentence-transformers>=2.7",
+]
+
+[tool.setuptools.packages.find]
+# Explicit: the repository root also holds csrc/, rust/, mobile/, frontend/ and
+# alembic/, and setuptools' automatic flat-layout discovery refuses to choose
+# between them, which breaks `pip install -e .`.
+include = ["app*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

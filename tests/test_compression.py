@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from app.services.compression import compress, decompress, compress_ratio
+import pytest
+
+# zstandard is an optional extra (``pip install -e .[extras]``). The service is
+# kept in the tree and its tests run whenever the dependency is present.
+pytest.importorskip("zstandard", reason="extras not installed")
+
+from app.services.compression import compress, decompress, compress_ratio  # noqa: E402
 
 
 def test_compress_decompress_round_trip():

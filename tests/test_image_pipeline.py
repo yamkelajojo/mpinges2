@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import io
 
-import imagehash
 import pytest
-from PIL import Image, ImageDraw
 
-from app.services.image_pipeline import compute_phash, find_duplicates
+# imagehash is an optional extra (``pip install -e .[extras]``).
+pytest.importorskip("imagehash", reason="extras not installed")
+
+import imagehash  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+from app.services.image_pipeline import compute_phash, find_duplicates  # noqa: E402
 
 # Solid fills all hash to the all-zeros fingerprint (every pixel equals the
 # mean), so gradients are used so that average_hash can discriminate images.

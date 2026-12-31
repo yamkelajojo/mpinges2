@@ -13,11 +13,22 @@ from collections import OrderedDict
 from math import radians, sin, cos, asin, sqrt
 from typing import Any
 
-import networkx as nx
-import osmnx as ox
+# OSMnx/NetworkX are an *optional* capability: the street-level route is a
+# nice-to-have on top of the straight-line haversine fallback. Neither package
+# is a hard dependency (osmnx pulls a heavy geospatial stack), so importing them
+# at module scope used to make the whole application unimportable in a clean
+# environment. Resolve them lazily and degrade instead.
+try:  # pragma: no cover - depends on the optional extra being installed
+    import networkx as nx
+    import osmnx as ox
 
-# Overpass requests get a bounded timeout instead of OSMnx's 180 s default.
-ox.settings.requests_timeout = 20
+    # Overpass requests get a bounded timeout instead of OSMnx's 180 s default.
+    ox.settings.requests_timeout = 20
+    OSM_AVAILABLE = True
+except ImportError:  # pragma: no cover - the common case in a clean venv
+    nx = None  # type: ignore[assignment]
+    ox = None  # type: ignore[assignment]
+    OSM_AVAILABLE = False
 
 # Keep a few recently fetched road networks in memory. GPS tracking asks for a
 # new route every few metres, and re-downloading the same graph each time would
@@ -54,7 +65,14 @@ def _interpolate_straight_line(
 
 
 def _load_graph(bbox: tuple[float, float, float, float]):
-    """Fetch a road network, reusing recently downloaded graphs."""
+    """Fetch a road network, reusing recently downloaded graphs.
+
+    Returns ``None`` when the optional OSMnx stack is not installed, which the
+    caller turns into the straight-line fallback.
+    """
+    if not OSM_AVAILABLE or ox is None:
+        return None
+
     key = tuple(round(v, 3) for v in bbox)
     with _GRAPH_CACHE_LOCK:
         graph = _GRAPH_CACHE.get(key)
@@ -191,7 +209,15 @@ async def calculate_route(
     straight-line interpolation if the network can't be fetched or no path
     exists. The blocking OSM work runs in a worker thread so one slow
     Overpass request cannot stall the event loop.
+
+    When the optional OSMnx stack is not installed the straight-line route is
+    returned immediately — no worker thread, no Overpass attempt.
     """
+    if not OSM_AVAILABLE:
+        distance_km = haversine_km_py(customer_lat, customer_lng, store_lat, store_lng)
+        coords = _interpolate_straight_line(customer_lat, customer_lng, store_lat, store_lng)
+        return RouteResult(coords=coords, distance_km=distance_km, source="straight_line")
+
     try:
         return await asyncio.wait_for(
             asyncio.to_thread(

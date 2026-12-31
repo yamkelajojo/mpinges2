@@ -2,7 +2,10 @@
 
 import pytest
 
-from app.services.semantic_search import SemanticSearch
+# scikit-learn is an optional extra (``pip install -e .[extras]``).
+pytest.importorskip("sklearn", reason="extras not installed")
+
+from app.services.semantic_search import SemanticSearch  # noqa: E402
 
 
 @pytest.fixture

@@ -21,6 +21,11 @@ def _normal_order(**overrides) -> dict:
 
 @pytest.fixture
 def detector() -> FraudDetector:
+    # The IsolationForest scorer needs scikit-learn (optional ``extras``
+    # extra). Without it the detector degrades to 0.0 by design, so the
+    # trained-model assertions cannot run — but the degradation itself is
+    # still covered by ``test_ungraceful_when_untrained``.
+    pytest.importorskip("sklearn", reason="extras not installed")
     d = FraudDetector()
     normal = [
         _normal_order(order_total=40.0, quantity=1),
